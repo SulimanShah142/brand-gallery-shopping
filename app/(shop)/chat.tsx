@@ -25,7 +25,7 @@ const { width } = Dimensions.get('window');
 export default function ChatScreen() {
   const params = useLocalSearchParams();
   const router = useRouter();
-  const { t, isRTL } = useLanguage();
+  const { t, isRTL, locale } = useLanguage();
   const tabBarHeight = useBottomTabBarHeight();
   const { data: authData, isPending: sessionLoading } = authClient.useSession();
 
@@ -90,9 +90,44 @@ const [cachedUser, setCachedUser] = useState<any>(null);      // Local profile m
       const serverMessages = await response.json();
       if (!Array.isArray(serverMessages)) return;
 
+      const unreadAdminMessages = serverMessages.some((message: any) =>
+        message.isAdminMessage &&
+        message.isRead !== true &&
+        message.isRead !== 1 &&
+        message.isRead !== 'true'
+      );
+      let markReadSucceeded = false;
+
+      if (unreadAdminMessages && activeUserId && activeUserId !== 'offline-user') {
+        try {
+          const token = await SecureStore.getItemAsync('custom_user_session_token').catch(() => '');
+          const markReadResponse = await fetch(
+            `${API_URL}/api/conversations/${convId}/mark-read`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${String(token || '').trim()}`,
+              },
+            }
+          );
+          if (!markReadResponse.ok) {
+            throw new Error(`Mark-read request failed with status ${markReadResponse.status}`);
+          }
+          markReadSucceeded = true;
+        } catch (error) {
+          console.warn('Could not mark support replies as read:', error);
+        }
+      }
+
       for (const message of serverMessages) {
         await addLocalMessage({
           ...message,
+          isRead: markReadSucceeded && message.isAdminMessage
+            ? 1
+            : message.isRead === true || message.isRead === 1 || message.isRead === 'true'
+              ? 1
+              : 0,
           isSyncedToServer: 1,
         }).catch(() => {});
       }
@@ -101,7 +136,7 @@ const [cachedUser, setCachedUser] = useState<any>(null);      // Local profile m
     } catch (error) {
       console.warn('Chat server refresh failed:', error);
     }
-  }, [refreshMessages]);
+  }, [activeUserId, refreshMessages]);
 
   useEffect(() => {
     if (!activeConvId) return;
@@ -248,7 +283,7 @@ useEffect(() => {
         senderId: activeUserId,
         content,
         attachmentUrl: String(orderImageUrlParam || '').trim() || null,
-        isRead: 1,
+        isRead: 0,
         isSyncedToServer: 1,
         createdAt,
       }).catch(() => {});
@@ -406,7 +441,7 @@ const handleSend = async () => {
     // save locally first
     await addLocalMessage({
       ...localMessage,
-      isRead: 1,
+      isRead: 0,
       isSyncedToServer: 0,
     }).catch(() => {});
 
@@ -448,7 +483,7 @@ const handleSend = async () => {
       senderId: activeUserId,
       content: typedTextSnapshot,
       attachmentUrl: remoteImageUrl || localImagePreview,
-      isRead: 1,
+      isRead: 0,
       isSyncedToServer: 1,
       createdAt: timestamp,
     }).catch(() => {});
@@ -595,6 +630,7 @@ const handlePickAndUploadImage = async () => {
 });
     const cleanMessageText = item.content?.trim() || '';
     const mediaAttachmentPathUrl = item.attachmentUrl || item.attachment_url || null;
+    const messageIsRead = item.isRead === true || item.isRead === 1 || item.isRead === 'true';
 
     return (
       <View style={[
@@ -628,13 +664,22 @@ const handlePickAndUploadImage = async () => {
           )}
 
           {/* Minimal design timestamp indicator block */}
-          <Text style={[styles.bubbleTimestamp, isMe ? styles.timeMe : styles.timeThem]}>
-            {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-          </Text>
+          <View style={[styles.timestampRow, isMe ? styles.timestampRowMe : styles.timestampRowThem]}>
+            <Text style={[styles.bubbleTimestamp, isMe ? styles.timeMe : styles.timeThem]}>
+              {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+            </Text>
+            {isMe && (
+              <Text style={[styles.messageReceipt, messageIsRead && styles.messageReceiptRead]}>
+                {messageIsRead
+                  ? locale === 'ps' ? 'لوستل شوی' : locale === 'fa' ? 'خوانده شد' : 'Read'
+                  : locale === 'ps' ? 'لېږل شوی' : locale === 'fa' ? 'ارسال شد' : 'Sent'}
+              </Text>
+            )}
+          </View>
         </View>
       </View>
     );
-  }, [activeUserId, isRTL]); // 🎯 FIXED: Added activeUserId here so the hook recalculates instantly!
+  }, [activeUserId, locale]);
 
 
   if (!activeConvId || sessionLoading) {
@@ -664,19 +709,30 @@ const handlePickAndUploadImage = async () => {
           <Text style={styles.headerSubtitle}>
             {t('onlineAssistanceChannel') || 'ONLINE ASSISTANCE CHANNEL'}
           </Text>
-          <Text style={[
-            styles.presenceText,
-            peerPresence?.isOnline && styles.presenceOnline,
-            peerPresence?.isTyping && styles.presenceTyping,
-          ]}>
-            {peerPresence?.isTyping
-              ? 'ADMIN IS TYPING…'
-              : peerPresence?.isOnline
-                ? 'ADMIN ONLINE'
-                : peerPresence?.lastSeenAt
-                  ? `LAST SEEN ${new Date(peerPresence.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                  : 'ADMIN OFFLINE'}
-          </Text>
+          <View style={styles.presenceRow}>
+            <View style={[
+              styles.presenceDot,
+              peerPresence?.isOnline && styles.presenceDotOnline,
+              peerPresence?.isTyping && styles.presenceDotTyping,
+            ]} />
+            <Text style={[
+              styles.presenceText,
+              peerPresence?.isOnline && styles.presenceOnline,
+              peerPresence?.isTyping && styles.presenceTyping,
+            ]}>
+              {peerPresence?.isTyping
+                ? locale === 'ps' ? 'مدیر لیکل کوي…' : locale === 'fa' ? 'مدیر در حال نوشتن است…' : 'ADMIN IS TYPING…'
+                : peerPresence?.isOnline
+                  ? locale === 'ps' ? 'مدیر آنلاین' : locale === 'fa' ? 'مدیر آنلاین است' : 'ADMIN ONLINE'
+                  : peerPresence?.lastSeenAt
+                    ? locale === 'ps'
+                      ? `وروستی ځل ${new Date(peerPresence.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                      : locale === 'fa'
+                        ? `آخرین بازدید ${new Date(peerPresence.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : `LAST SEEN ${new Date(peerPresence.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : locale === 'ps' ? 'مدیر آفلاین دی' : locale === 'fa' ? 'مدیر آفلاین است' : 'ADMIN OFFLINE'}
+            </Text>
+          </View>
         </View>
         <View style={styles.headerActionSlot} />
       </View>
@@ -876,12 +932,26 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   presenceText: {
-    marginTop: 4,
     color: '#9CA3AF',
     fontSize: 10,
     fontWeight: '700',
     textAlign: 'center',
   },
+  presenceRow: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  presenceDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#9CA3AF',
+  },
+  presenceDotOnline: { backgroundColor: '#16A34A' },
+  presenceDotTyping: { backgroundColor: '#2563EB' },
   presenceOnline: {
     color: '#16A34A',
   },
@@ -1048,10 +1118,18 @@ bubbleImage: {
   bubbleTimestamp: {
     fontSize: 8,
     fontWeight: '600',
-    marginTop: 4,
-    alignSelf: 'flex-end',
     letterSpacing: 0.5
   },
+  timestampRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 4,
+  },
+  timestampRowMe: { justifyContent: 'flex-end' },
+  timestampRowThem: { justifyContent: 'flex-start' },
+  messageReceipt: { fontSize: 8, color: '#D1D5DB', fontWeight: '600' },
+  messageReceiptRead: { color: '#93C5FD' },
   timeMe: {
     color: 'rgba(255,255,255,0.6)'
   },

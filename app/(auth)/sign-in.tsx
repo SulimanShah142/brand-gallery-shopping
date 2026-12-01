@@ -12,11 +12,44 @@ import {
   Platform 
 } from "react-native";
 import { authClient } from "@/lib/auth-client";
-import { Link, useRouter } from "expo-router";
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useLanguage } from "@/Contexts/LanguageContext";
+import { Locale } from "@/lib/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
-import { API_URL } from '@/lib/config';
+
+const SIGN_IN_GUIDES: Record<Locale, { title: string; intro: string; steps: string[] }> = {
+  en: {
+    title: 'How to sign in',
+    intro: 'Use the email address and password you registered with.',
+    steps: [
+      'Email address: Enter the email linked to your account.',
+      'Password: Enter your account password. Tap the eye icon to show or hide it.',
+      'Agree and sign in: Check the Terms of Service and Privacy Policy box, then tap Sign In.',
+      'Forgot your password? Tap Forgot Password? and follow the phone-code steps. New here? Tap Register Now.',
+    ],
+  },
+  fa: {
+    title: 'راهنمای ورود',
+    intro: 'از ایمیل و رمزی استفاده کنید که هنگام ساخت حساب ثبت کرده‌اید.',
+    steps: [
+      'آدرس ایمیل: ایمیل متصل به حساب خود را وارد کنید.',
+      'رمز عبور: رمز حساب را وارد کنید. برای نمایش یا پنهان کردن آن، روی آیکون چشم بزنید.',
+      'موافقت و ورود: کادر شرایط خدمات و خط‌مشی رازداری را علامت بزنید، سپس روی ورود بزنید.',
+      'رمز را فراموش کرده‌اید؟ روی «رمز عبور را فراموش کرده‌اید؟» بزنید و مراحل دریافت کد تلفنی را دنبال کنید. برای ساخت حساب، «همین حالا ثبت‌نام کنید» را بزنید.',
+    ],
+  },
+  ps: {
+    title: 'د ننوتلو لارښود',
+    intro: 'هغه برېښنالیک او پټنوم وکاروئ چې د حساب جوړولو پر مهال مو ثبت کړي وو.',
+    steps: [
+      'برېښنالیک: د خپل حساب سره تړلی برېښنالیک ولیکئ.',
+      'پټنوم: د خپل حساب پټنوم ولیکئ. د ښکاره یا پټولو لپاره د سترګې نښه کېکاږئ.',
+      'موافقه او ننوتل: د خدمت شرایطو او د محرمیت تګلارې خانه نښه کړئ، بیا د ننوتلو تڼۍ کېکاږئ.',
+      'پټنوم مو هېر شوی؟ د پټنوم هېر شوی؟ کېکاږئ او د ټیلیفوني کوډ لارښوونې تعقیب کړئ. نوی حساب جوړوئ؟ همدا اوس نوم‌لیکنه کېکاږئ.',
+    ],
+  },
+};
 
 export default function SignIn() {
   const [email, setEmail] = useState("");
@@ -28,7 +61,9 @@ export default function SignIn() {
   
   const { t, isRTL, locale } = useLanguage();
   const router = useRouter();
-const [showPassword, setShowPassword] = useState(false);
+  const params = useLocalSearchParams<{ returnTo?: string | string[] }>();
+  const [guideLocale, setGuideLocale] = useState<Locale>(locale);
+  const [showPassword, setShowPassword] = useState(false);
   // URL LINK POOLS FROM GOOGLE SITES
   const PRIVACY_URL = "https://sites.google.com/view/brand-gallery-1/privacy-policy";
   const TERMS_URL = "https://sites.google.com/view/temrs-of-service/terms-of-service";
@@ -69,7 +104,8 @@ const [showPassword, setShowPassword] = useState(false);
       await authClient.signInDirect(email.trim().toLowerCase(), password.trim());
 
       // Redirect on success (authClient emits session internally)
-      router.replace('/');
+      const returnTo = Array.isArray(params.returnTo) ? params.returnTo[0] : params.returnTo;
+      router.replace(returnTo === '/(shop)/checkout' ? '/(shop)/checkout' : '/');
       return;
     } catch (err: any) {
       console.error('❌ Sign-in failed:', err);
@@ -109,6 +145,46 @@ const [showPassword, setShowPassword] = useState(false);
 >
   {(t("welcomeBack") || "WELCOME BACK").toUpperCase()}
 </Text>
+          </View>
+
+          <View style={styles.guideCard}>
+            <View style={[styles.guideHeading, guideLocale !== 'en' && { flexDirection: 'row-reverse' }]}>
+              <Ionicons name="help-circle-outline" size={20} color="#111" />
+              <Text style={styles.guideTitle}>{SIGN_IN_GUIDES[guideLocale].title}</Text>
+            </View>
+            <View style={[styles.guideLanguages, guideLocale !== 'en' && { flexDirection: 'row-reverse' }]}>
+              {([
+                ['en', 'English'],
+                ['fa', 'دری'],
+                ['ps', 'پښتو'],
+              ] as const).map(([code, label]) => (
+                <TouchableOpacity
+                  key={code}
+                  style={[styles.guideLanguageButton, guideLocale === code && styles.guideLanguageButtonActive]}
+                  onPress={() => setGuideLocale(code)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: guideLocale === code }}
+                >
+                  <Text style={[styles.guideLanguageText, guideLocale === code && styles.guideLanguageTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.guideIntro, guideLocale !== 'en' && styles.guideRtl]}>
+              {SIGN_IN_GUIDES[guideLocale].intro}
+            </Text>
+            {SIGN_IN_GUIDES[guideLocale].steps.map((step, index) => (
+              <View
+                key={`${guideLocale}-${index}`}
+                style={[styles.guideStep, guideLocale !== 'en' && { flexDirection: 'row-reverse' }]}
+              >
+                <Text style={styles.guideStepNumber}>{index + 1}</Text>
+                <Text style={[styles.guideStepText, guideLocale !== 'en' && styles.guideRtl]}>
+                  {step}
+                </Text>
+              </View>
+            ))}
           </View>
 
           {/* FORM */}
@@ -310,6 +386,84 @@ const styles = StyleSheet.create({
 
   innerView: {
     width: "100%",
+  },
+  guideCard: {
+    marginBottom: 18,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E8E8E8",
+    backgroundColor: "#FFFFFF",
+  },
+  guideHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  guideTitle: {
+    color: "#111",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  guideLanguages: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 10,
+  },
+  guideLanguageButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: "#E2E2E2",
+    backgroundColor: "#FFF",
+  },
+  guideLanguageButtonActive: {
+    backgroundColor: "#111",
+    borderColor: "#111",
+  },
+  guideLanguageText: {
+    color: "#555",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  guideLanguageTextActive: {
+    color: "#FFF",
+  },
+  guideIntro: {
+    marginBottom: 10,
+    color: "#555",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  guideStep: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+    marginTop: 8,
+  },
+  guideStepNumber: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    overflow: "hidden",
+    backgroundColor: "#F1F1F1",
+    color: "#111",
+    textAlign: "center",
+    textAlignVertical: "center",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  guideStepText: {
+    flex: 1,
+    color: "#333",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  guideRtl: {
+    textAlign: "right",
+    writingDirection: "rtl",
   },
 
   // =========================

@@ -995,7 +995,10 @@ const totals = useMemo(() => {
           {
             text: t('signIn') || 'Sign In',
             onPress: () =>
-              router.push('/sign-in'),
+              router.push({
+                pathname: '/(auth)/sign-in',
+                params: { returnTo: '/(shop)/checkout' },
+              }),
           },
         ]
       );
