@@ -1545,6 +1545,19 @@ const renderCartItem = ({
     `bag-item-${item.id}-${item.selectedSize}-${idx}`
   }
   renderItem={renderCartItem}
+  ListHeaderComponent={
+    <View style={[styles.orderGuide, isRTL && { flexDirection: 'row-reverse' }]}>
+      <Ionicons name="information-circle-outline" size={20} color="#111111" />
+      <View style={styles.orderGuideContent}>
+        <Text style={[styles.orderGuideTitle, isRTL && { textAlign: 'right' }]}>
+          {t('cartOrderGuideTitle') || 'ONE CHECKOUT FOR EVERYTHING'}
+        </Text>
+        <Text style={[styles.orderGuideBody, isRTL && { textAlign: 'right' }]}>
+          {t('cartOrderGuideBody') || "Add all the items you want to buy to your bag first. When you're ready, continue to checkout once to place one order for everything in your bag."}
+        </Text>
+      </View>
+    </View>
+  }
   showsVerticalScrollIndicator={false}
   contentContainerStyle={styles.flatListContent}
 />
@@ -1610,6 +1623,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 120
+  },
+
+  orderGuide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: 8,
+    backgroundColor: '#F4F4F4',
+  },
+
+  orderGuideContent: {
+    flex: 1,
+  },
+
+  orderGuideTitle: {
+    marginBottom: 5,
+    color: '#111111',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+
+  orderGuideBody: {
+    color: '#555555',
+    fontSize: 12,
+    lineHeight: 18,
   },
 
   // =========================================================

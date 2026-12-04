@@ -1738,6 +1738,9 @@ return (
               <Text style={[styles.manifestSectionHeading, isRTL ? { textAlign: 'right' } : { textAlign: 'left' }]}>
                 {(t('bagSummary') || 'REVIEW YOUR BAG ITEMS').toUpperCase()} ({cartItems.length})
               </Text>
+              <Text style={[styles.checkoutOrderGuide, isRTL && { textAlign: 'right' }]}>
+                {t('checkoutOrderGuideBody') || 'This checkout includes every item currently in your bag. Review the list below, then place your order once.'}
+              </Text>
    {/* 🎯 THE COMPLIANT FINITE LOCALIZED CHECKOUT LIST (LIVE DATABASE HYDRATED) */}
 {cartItems.map((item: any, idx: number) => {
   // 🎯 LINK DIRECTLY INTO LIVE FETCHED BACKEND TRANSLATIONS MAP:
@@ -3743,6 +3746,13 @@ checkoutItemsManifestWrapper: {
     letterSpacing: 1.5,
     marginBottom: 12,
     textTransform: 'uppercase',
+  },
+  checkoutOrderGuide: {
+    marginTop: -4,
+    marginBottom: 8,
+    color: '#555555',
+    fontSize: 12,
+    lineHeight: 18,
   },
 
 

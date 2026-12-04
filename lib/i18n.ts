@@ -239,6 +239,9 @@ addedToBagBody: "{name} ({size} / {color}) has been successfully added to your s
     continueShopping: "CONTINUE SHOPPING",
    
     proceedSecureCheckout: "PROCEED TO SECURE CHECKOUT",
+    cartOrderGuideTitle: "ONE CHECKOUT FOR EVERYTHING",
+    cartOrderGuideBody: "Add all the items you want to buy to your bag first. When you're ready, continue to checkout once to place one order for everything in your bag.",
+    checkoutOrderGuideBody: "This checkout includes every item currently in your bag. Review the list below, then place your order once.",
 // Look inside your 'en' object wrapper:
 
 selectSize: "SELECT SIZE",
@@ -516,6 +519,9 @@ order_rejection: 'لغو سفارش',
     emptyCart: "سبد خرید شما در حال حاضر خالی است.",
     
     proceedSecureCheckout: "ادامه جهت تسویه حساب امن",
+    cartOrderGuideTitle: "همه خریدها در یک تسویه",
+    cartOrderGuideBody: "ابتدا همه کالاهایی را که می‌خواهید بخرید به سبد اضافه کنید. وقتی آماده شدید، فقط یک‌بار به تسویه‌حساب بروید تا همه کالاهای سبد را در یک سفارش ثبت کنید.",
+    checkoutOrderGuideBody: "این تسویه شامل همه کالاهای فعلی سبد شماست. فهرست زیر را بررسی کنید و سپس سفارش را یک‌بار ثبت کنید.",
    
     // Authentication Screens
     createAccount: 'ایجاد حساب کاربری',
@@ -647,6 +653,9 @@ language_pashto: "پشتو",
     continueShopping: "پیرودلو ته ادامه ورکړئ",
     orderTotalSub: "مجموعي مجموعه",
     proceedSecureCheckout: "خوندي تادیاتو ته دوام ورکړئ",
+    cartOrderGuideTitle: "ټول توکي په یوه وار فرمایش کړئ",
+    cartOrderGuideBody: "لومړی ټول هغه توکي په خپل کارټ کې واچوئ چې اخیستل یې غواړئ. کله چې چمتو شوئ، یوازې یو ځل تادیې ته لاړ شئ، څو د کارټ ټول توکي په یوه فرمایش کې ثبت کړئ.",
+    checkoutOrderGuideBody: "دا تادیه ستاسو د کارټ ټول اوسني توکي رانغاړي. لاندې لېست وګورئ، بیا خپل فرمایش یوازې یو ځل ثبت کړئ.",
     afnCurrency: "افغانۍ",
 
     categories: 'کتګورۍ',
