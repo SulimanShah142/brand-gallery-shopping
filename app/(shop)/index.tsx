@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  ScrollView, TouchableOpacity, Text, StyleSheet, View,
+  ScrollView, TouchableOpacity, Text, StyleSheet, View, Alert,
   Dimensions, RefreshControl, TextInput, ActivityIndicator,
   FlatList, Modal, Animated, Easing,
 } from 'react-native';
@@ -128,6 +128,10 @@ export default function HomePage() {
         '❌ Visual search failed:',
         error
       );
+      Alert.alert(
+        t('error') || 'Error',
+        t('visualSearchFailed') || 'Unable to scan this image right now.'
+      );
 
     } finally {
       if (isMounted.current) {
@@ -138,6 +142,7 @@ export default function HomePage() {
   [
     router,
     setVisualSearchResults,
+    t,
   ]
 );
 
