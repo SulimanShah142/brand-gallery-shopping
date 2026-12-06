@@ -11,6 +11,7 @@ import {
   fetchRemoteCategories, isOnline, execSql, fetchAndSyncProducts, shuffleArray,
 } from '@/lib/offline';
 import { useLanguage } from '@/Contexts/LanguageContext';
+import { matchesProductSearch } from '@/lib/productSearch';
 import CachedImage from '@/components/CachedImage';
 import SkeletonGrid from '@/components/SkeletonGrid';
 import VisualSearchLoadingOverlay from '@/components/VisualSearchLoadingOverlay';
@@ -745,22 +746,8 @@ const handlePickImage = useCallback(
   // ============================================================
 
   const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
     return products
-      .filter((product) => {
-        const names = [
-          product?.name,
-          product?.namePs,
-          product?.name_ps,
-          product?.nameFa,
-          product?.name_fa,
-        ];
-
-        return names.some((name) =>
-          String(name ?? '').toLowerCase().includes(query)
-        );
-      })
+      .filter((product) => matchesProductSearch(product, searchQuery))
       .slice(0, displayLimit);
   }, [products, searchQuery, displayLimit]);
 

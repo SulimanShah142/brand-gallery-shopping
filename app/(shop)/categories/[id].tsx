@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '@/Contexts/LanguageContext';
 import CachedImage from '@/components/CachedImage';
+import { matchesProductSearch } from '@/lib/productSearch';
 import { execSql, initOfflineDb, isOnline, loadCategoryLocal, loadProductsByCategoryLocal, loadProductsLocal, loadSubcategoriesLocal, syncRemoteCatalog, fetchAndSyncProducts, shuffleArray } from '@/lib/offline';
 import SkeletonGrid from '@/components/SkeletonGrid';
 
@@ -88,14 +89,9 @@ export default function CategoryPage() {
       result = result.filter((p: any) => String(p.categoryId || p.category_id) === String(id));
     }
 
-    const cleanSubQuery = subSearchQuery.toLowerCase().trim();
-    if (cleanSubQuery) {
-      result = result.filter((p: any) => 
-        (p.name || '').toLowerCase().includes(cleanSubQuery) ||
-        (p.namePs || p.name_ps || '').toLowerCase().includes(cleanSubQuery) ||
-        (p.nameFa || p.name_fa || '').toLowerCase().includes(cleanSubQuery)
-      );
-    }
+    result = result.filter((product: any) =>
+      matchesProductSearch(product, subSearchQuery)
+    );
 
     return result;
   }, [products, id, subSearchQuery]);

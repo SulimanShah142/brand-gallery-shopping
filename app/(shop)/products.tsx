@@ -11,6 +11,7 @@ import SkeletonGrid from '@/components/SkeletonGrid';
 
 import { API_URL } from '@/lib/config';
 import { authClient } from '@/lib/auth-client';
+import { matchesProductSearch } from '@/lib/productSearch';
 
 
 const SearchInput = React.memo(({ value, onChangeText, isRTL, t }: any) => {
@@ -232,23 +233,8 @@ export default function ProductsScreen() {
 };
 
 const filteredProducts = useMemo(() => {
-  if (!searchQuery.trim()) return products;
-
-  const query = searchQuery.toLowerCase().trim();
-
-  return products.filter((item) => {
-    const localizedName =
-      locale === 'ps'
-        ? item.namePs || item.name
-        : locale === 'fa'
-        ? item.nameFa || item.name
-        : item.name;
-
-    return String(localizedName || '')
-      .toLowerCase()
-      .includes(query);
-  });
-}, [products, searchQuery, locale]);
+  return products.filter((item) => matchesProductSearch(item, searchQuery));
+}, [products, searchQuery]);
 
  const toLocalNumbers = useCallback((num: string | number) => {
     const stringValue = String(num || '0');

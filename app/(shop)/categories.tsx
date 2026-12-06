@@ -15,6 +15,7 @@ import {
   shuffleArray
 } from '../../lib/offline'; 
 import SkeletonGrid from '@/components/SkeletonGrid';
+import { matchesProductSearch } from '@/lib/productSearch';
 import { useLanguage } from '../../Contexts/LanguageContext';
 import CachedImage from '../../components/CachedImage';
 
@@ -122,14 +123,7 @@ export default function CategoriesPage() {
     }
 
     // 2. FILTER BY MULTILINGUAL TEXT MATCH: Checks all three target string columns concurrently
-    const query = searchQuery.toLowerCase().trim();
-    if (query.length > 0) {
-      result = result.filter(p => 
-        (p.name || '').toLowerCase().includes(query) ||
-        (p.namePs || '').toLowerCase().includes(query) ||
-        (p.nameFa || '').toLowerCase().includes(query)
-      );
-    }
+    result = result.filter((product) => matchesProductSearch(product, searchQuery));
 
     // 3. SORT MATRICES
     if (sortBy === 'PRICE_LOW') {
