@@ -9,6 +9,7 @@ import { API_URL } from '@/lib/config';
 import { authClient } from '@/lib/auth-client';
 import * as SecureStore from 'expo-secure-store';
 import { getOrCreateConversation } from '@/lib/offline';
+import ProductImageViewer from '@/components/ProductImageViewer';
 
 
 export const STATUS_CANONICAL_MAP: Record<string, string> = {
@@ -214,6 +215,7 @@ const [quantityEdits, setQuantityEdits] = useState<Record<string, number>>({});
 const [Orders, setOrders] = useState(null);
 const [storedToken, setStoredToken] = useState<string | null>(null);
 const [openingChat, setOpeningChat] = useState(false);
+const [imageViewerUri, setImageViewerUri] = useState<string | null>(null);
 const { data: session } = authClient.useSession();
 
 const safeOrderId = Array.isArray(id) ? id[0] : String(id || '');
@@ -1270,7 +1272,14 @@ const visibleItems = itemsExpanded
                 return (
                   <View key={item.id || `${item.productId || index}`} style={[styles.orderItemRow, isRTL && { flexDirection: 'row-reverse' }]}>
                     {imageUrl ? (
-                      <Image source={{ uri: imageUrl }} style={styles.orderItemImage} resizeMode="cover" />
+                      <TouchableOpacity
+                        onPress={() => setImageViewerUri(imageUrl)}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Zoom ${itemName || 'product'} image`}
+                      >
+                        <Image source={{ uri: imageUrl }} style={styles.orderItemImage} resizeMode="cover" />
+                      </TouchableOpacity>
                     ) : (
                       <View style={styles.orderItemImagePlaceholder}><Ionicons name="image-outline" size={20} color="#A1A1AA" /></View>
                     )}
@@ -1421,6 +1430,11 @@ const visibleItems = itemsExpanded
 )}
         </View>
       )}
+      <ProductImageViewer
+        visible={Boolean(imageViewerUri)}
+        imageUri={imageViewerUri}
+        onClose={() => setImageViewerUri(null)}
+      />
     </View>
   );
 }
