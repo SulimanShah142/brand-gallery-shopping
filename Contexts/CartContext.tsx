@@ -5,10 +5,14 @@ export type CartItem = {
   id: string;
   name: string;
   price: number;
+  originalPrice?: number;
   imageUrl: string;
   quantity: number;
   selectedSize: string;   
-  selectedColor: string;  
+  selectedColor: string;
+  flashSaleItemId?: string;
+  flashSaleCampaignId?: string;
+  variantKey?: string;
 };
 
 type CartState = {
@@ -18,14 +22,14 @@ type CartState = {
 type CartAction =
 
   | { type: 'ADD_TO_CART'; payload: { product: any; quantity: number; selectedSize: string; selectedColor: string } }
-  | { type: 'REMOVE_FROM_CART'; payload: { id: string; selectedSize: string; selectedColor: string } }
+  | { type: 'REMOVE_FROM_CART'; payload: { id: string; selectedSize: string; selectedColor: string; flashSaleItemId?: string; flashSaleCampaignId?: string; variantKey?: string } }
   | { type: 'SET_CART'; payload: { items: CartItem[] } }
   | { type: 'CLEAR_CART' };
 
 const CartContext = createContext<{
   state: CartState;
   addToCart: (product: any, quantity: number, size: string, color: string) => void;
-  removeFromCart: (id: string, size: string, color: string) => void;
+  removeFromCart: (id: string, size: string, color: string, flashSaleItemId?: string, flashSaleCampaignId?: string, variantKey?: string) => void;
   clearCart: () => void;
 } | null>(null);
 
@@ -36,12 +40,19 @@ function cartReducer(state: CartState, action: CartAction): CartState {
 
     case 'ADD_TO_CART': {
       const { product, quantity, selectedSize, selectedColor } = action.payload;
+      const flashSaleItemId = String(product.flashSaleItemId || '').trim() || undefined;
+      const flashSaleCampaignId = String(product.flashSaleCampaignId || '').trim() || undefined;
+      const variantKey = String(product.variantKey || '').trim()
+        || [selectedSize, selectedColor].filter((value) => value && value !== 'Standard').join(' / ');
       
       const existingItemIdx = state.items.findIndex(
         (item) => 
           item.id === product.id && 
           item.selectedSize === selectedSize && 
-          item.selectedColor === selectedColor
+          item.selectedColor === selectedColor &&
+          item.flashSaleItemId === flashSaleItemId &&
+          item.flashSaleCampaignId === flashSaleCampaignId &&
+          item.variantKey === variantKey
       );
 
       if (existingItemIdx > -1) {
@@ -54,22 +65,33 @@ function cartReducer(state: CartState, action: CartAction): CartState {
         id: product.id,
         name: product.name,
         price: parseFloat(product.price || product.retailPrice || '0'),
+        originalPrice: product.originalPrice == null
+          ? undefined
+          : parseFloat(product.originalPrice),
         imageUrl: product.cartImageUrl || product.imageUrl,
         quantity: quantity,
         selectedSize: selectedSize || 'M',
         selectedColor: selectedColor || 'Standard',
+        flashSaleItemId,
+        flashSaleCampaignId,
+        variantKey: variantKey || undefined,
       };
 
       return { ...state, items: [...state.items, newItem] };
     }
 
     case 'REMOVE_FROM_CART': {
-      const { id, selectedSize, selectedColor } = action.payload;
+      const { id, selectedSize, selectedColor, flashSaleItemId, flashSaleCampaignId, variantKey } = action.payload;
       return {
         ...state,
         items: state.items.filter(
           (item) => 
-            !(item.id === id && item.selectedSize === selectedSize && item.selectedColor === selectedColor)
+            !(item.id === id &&
+              item.selectedSize === selectedSize &&
+              item.selectedColor === selectedColor &&
+              (!flashSaleItemId || item.flashSaleItemId === flashSaleItemId) &&
+              (!flashSaleCampaignId || item.flashSaleCampaignId === flashSaleCampaignId) &&
+              (!variantKey || item.variantKey === variantKey))
         ),
       };
     }
@@ -122,10 +144,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const removeFromCart = useCallback((id: string, selectedSize: string, selectedColor: string) => {
+  const removeFromCart = useCallback((
+    id: string,
+    selectedSize: string,
+    selectedColor: string,
+    flashSaleItemId?: string,
+    flashSaleCampaignId?: string,
+    variantKey?: string,
+  ) => {
     dispatch({ 
       type: 'REMOVE_FROM_CART', 
-      payload: { id, selectedSize, selectedColor } 
+      payload: {
+        id,
+        selectedSize,
+        selectedColor,
+        flashSaleItemId,
+        flashSaleCampaignId,
+        variantKey,
+      }
     });
   }, []);
 

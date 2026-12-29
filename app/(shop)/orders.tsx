@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useLanguage } from '@/Contexts/LanguageContext';
 import { authClient } from '@/lib/auth-client';
-import { loadMyOrdersLocal, saveMyOrders, isOnline } from '../lib/offline';
+import { loadMyOrdersLocal, saveMyOrders, isOnline } from '../../lib/offline';
 import { API_URL } from '@/lib/config';
 import * as SecureStore from 'expo-secure-store';
 type Order = {
@@ -23,6 +23,8 @@ type Order = {
   createdAt?: string;
   totalAmount?: number;
   rejectionReason?: string;
+  refundReason?: string;
+  refundAdminNote?: string;
   reason?: string;
   items?: Array<{
     productName?: string;
@@ -263,7 +265,7 @@ const renderOrder = ({ item }: { item: Order }) => {
   return (
     <TouchableOpacity
       activeOpacity={0.8}
-      onPress={() => router.push(`orders/${item.id}`)}
+      onPress={() => router.push(`/(shop)/orders/${item.id}`)}
       style={{
         padding: 14,
         marginBottom: 10,
@@ -544,11 +546,6 @@ refreshHint: {
     justifyContent: 'center',
   },
 
-  statusText: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
     historyCardRejectionReasonText: {
     fontSize: 10,
     fontWeight: '600',

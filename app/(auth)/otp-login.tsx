@@ -5,9 +5,7 @@ import { useLanguage } from '@/Contexts/LanguageContext';
 import { authClient } from '@/lib/auth-client';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import * as SecureStore from 'expo-secure-store';
 import { API_URL } from '@/lib/config';
-import { OneSignal } from 'react-native-onesignal';
 import { initOneSignal } from '@/lib/notiifcations';
 import { trackLogin } from '@/lib/marketingAnalytics';
 
@@ -39,11 +37,6 @@ export default function OTPLogin() {
       Alert.alert("Error", "Could not render legal documents web view framework.");
     }
   };
- // 🎯 STAGE 1: TRIGGER SECURE VERIFICATION REQUEST DISPATCH VIA BACKEND
-   // Inside app/(auth)/otp-login.tsx -> handleSendOTP function payload
-  // Inside app/(auth)/otp-login.tsx -> handleSendOTP function payload
-
-  // STAGE 1: TRIGGER SECURE VERIFICATION REQUEST DISPATCH VIA BACKEND
   const handleSendOTP = async () => {
     if (!isChecked) {
       return Alert.alert(t("error") || "Agreement Required", "You must accept the Terms of Service and Privacy Policy.");
@@ -54,24 +47,12 @@ export default function OTPLogin() {
     
     setLoading(true);
     try {
-      const cleanPhoneDigits = phone.replace(/\s/g, ''); 
-      await initOneSignal(cleanPhoneDigits, true).catch(() => {});
-
-      const nativeSubscriptionStateId = await OneSignal.User.pushSubscription.getIdAsync().catch(() => null);
-      const finalTrackingHeaderToken = nativeSubscriptionStateId;
-
-      try {
-        OneSignal.User.addAlias("user_id", cleanPhoneDigits);
-      } catch {}
+      const cleanPhoneDigits = phone.replace(/\D/g, '');
+      await initOneSignal(null, true);
 
       const res = await fetch(`${API_URL}/api/auth/email-otp/send-verification-otp`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(finalTrackingHeaderToken
-            ? { 'x-onesignal-id': finalTrackingHeaderToken }
-            : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: cleanPhoneDigits })
       });
 
@@ -79,8 +60,10 @@ export default function OTPLogin() {
       if (res.ok && data.success) {
         setIsStepTwo(true);
         Alert.alert(
-          "Code Sent", 
-          locale === 'en' ? "A verification token has been routed via system channels." : "کد تایید ارسال گردید."
+          locale === 'en' ? 'Notification sent' : 'اعلان ارسال شد',
+          locale === 'en'
+            ? 'If this number is eligible, a sign-in code was sent to the notification device already linked to its account.'
+            : 'در صورت واجد شرایط بودن، کد ورود به دستگاه اعلان متصل به حساب ارسال شد.'
         );
       } else {
         Alert.alert(t("error") || "Failed", data.error || "Could not dispatch access tokens.");
@@ -91,61 +74,31 @@ export default function OTPLogin() {
       setLoading(false);
     }
   };
-  // 🎯 HIGH-PERFORMANCE INSTANT AUTH-ROUTING VERIFICATION DISPATCH ENGINE (CLEANED)
-  // 🎯 HIGH-PERFORMANCE INSTANT AUTH-ROUTING VERIFICATION DISPATCH ENGINE (RECONCILED SYNC)
+
   const handleVerifyOTP = async () => {
     if (!code.trim()) return Alert.alert(t("error") || "Error", "Enter verification code");
     
     setLoading(true);
     try {
-      const cleanPhoneDigits = phone.replace(/\s/g, '');
-      const phoneIdentifier = `${cleanPhoneDigits}@phone.local`;
-      
-      console.log(`📡 [OTP RECONCILIATION] Validating cryptographic access token for: ${phoneIdentifier}`);
-      
+      const cleanPhoneDigits = phone.replace(/\D/g, '');
       const res = await fetch(`${API_URL}/api/auth/verify-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
-          email: phoneIdentifier, 
+          phone: cleanPhoneDigits,
           otp: code.trim()
         })
       });
 
       const data = await res.json();
-      
-      // 🎯 THE LIFECYCLE MATCH FIX: 
-      // Verify the existence of data.session.token to precisely align with your 
-      // direct password sign-in payload architecture structures!
       if (res.ok && data.success && data.session?.token) {
-        console.log("✅ Custom OTP signature cleared. Burning secure hardware authentication keys...");
         void trackLogin('sms');
-        
-        // Persist token using imported SecureStore
-        await SecureStore.setItemAsync('custom_user_session_token', data.session.token.trim());
-        
-        // Match direct password layout payload data mapping parameters precisely
-        if (data.session.user) {
-          await SecureStore.setItemAsync(
-            'cached_user_profile', 
-            JSON.stringify(data.session.user)
-          ).catch(() => {});
-        }
-
-        // Hydrate your global central authClient proxy listener hook parameters synchronously
-        // Refresh centralized session state so the app reacts to the newly stored token
-        await authClient.refreshSession().catch(() => {});
-
-        // Link OneSignal push channels to the authenticated user ID profile cell
+        await authClient.acceptOtpSession(data.session);
         try {
           if (data.session.user?.id) {
             await initOneSignal(String(data.session.user.id).trim());
           }
         } catch {}
-
-        console.log("🚀 [ROUTING RUNWAY] Security gates passed. Swapping view channels to home runway.");
-        
-        // Perform direct navigation transition cleanly
         router.replace('/(shop)');
         return; 
       } else {
@@ -206,7 +159,7 @@ export default function OTPLogin() {
   
   ]}
 >
-                  {t('phoneNumber') || "PHONE / EMAIL"}
+  {locale === 'en' ? 'PHONE NUMBER' : (t('phoneNumber') || 'PHONE NUMBER')}
                 </Text>
                 <TextInput 
                   placeholder="07XXXXXXXX" 
@@ -252,6 +205,15 @@ export default function OTPLogin() {
                     maxLength={6}
                   />
                 </View>
+                <TouchableOpacity
+                  style={styles.resendLink}
+                  onPress={handleSendOTP}
+                  disabled={loading}
+                >
+                  <Text style={styles.backLinkText}>
+                    {locale === 'en' ? 'RESEND NOTIFICATION CODE' : 'ارسال دوباره کد'}
+                  </Text>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -395,6 +357,10 @@ welcomeText: {
     width: "100%",
   },
 
+  formCardInputsContainer: {
+    width: "100%",
+  },
+
   inputWrapper: {
     marginBottom: 22,
   },
@@ -529,6 +495,12 @@ welcomeText: {
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+  },
+
+  resendLink: {
+    alignSelf: 'center',
+    marginTop: 4,
+    paddingVertical: 8,
   },
 
   backLinkText: {

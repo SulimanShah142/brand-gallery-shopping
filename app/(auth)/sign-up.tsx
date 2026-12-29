@@ -26,6 +26,8 @@ export default function SignUp() {
   const [phone, setPhone] = useState(""); 
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [registrationId, setRegistrationId] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState("");
   // 🎯 LEGAL COMPLIANCE STATE ENGINE
   const [isChecked, setIsChecked] = useState(false);
   
@@ -56,7 +58,7 @@ const handleSignUp = async () => {
   const cleanEmail = email.trim().toLowerCase();
   const cleanName = name.trim();
   const cleanPhone = phone.trim();
-  const cleanPassword = password.trim();
+  const cleanPassword = password;
 
   // BASIC MVP VALIDATION
   if (!cleanName || !cleanEmail || !cleanPassword) {
@@ -87,20 +89,60 @@ const handleSignUp = async () => {
   setLoading(true);
 
   try {
-    // Use centralized auth client to sign up and emit session
-    await authClient.signUpDirect({
+    const registration = await authClient.signUpDirect({
       email: cleanEmail,
       password: cleanPassword,
       name: cleanName,
       phone: cleanPhone || undefined,
     });
 
-    void trackSignUp('email');
-    router.replace('/');
-    return;
+    setRegistrationId(registration.registrationId);
+    Alert.alert(
+      locale === 'en' ? 'Check your email' : 'ایمیل خود را بررسی کنید',
+      locale === 'en'
+        ? 'Enter the verification code sent to your email to finish creating your account.'
+        : 'برای تکمیل ساخت حساب، کد ارسال‌شده به ایمیل خود را وارد کنید.'
+    );
   } catch (err: any) {
     console.error('❌ Registration failed:', err);
     Alert.alert(t('error') || 'Registration Failed', err?.message || 'Could not create account.');
+  } finally {
+    setLoading(false);
+  }
+};
+
+const handleVerifyEmail = async () => {
+  if (!registrationId || !/^\d{6}$/.test(verificationCode.trim())) {
+    return Alert.alert(t('error') || 'Invalid code', 'Enter the six-digit email verification code.');
+  }
+  setLoading(true);
+  try {
+    await authClient.verifySignUpOtp(
+      email.trim().toLowerCase(),
+      registrationId,
+      verificationCode.trim(),
+      phone.trim() || undefined
+    );
+    void trackSignUp('email');
+    router.replace('/');
+  } catch (err: any) {
+    Alert.alert(t('error') || 'Verification failed', err?.message || 'Could not verify your email.');
+  } finally {
+    setLoading(false);
+  }
+};
+
+const handleResendVerification = async () => {
+  if (!registrationId) return;
+  setLoading(true);
+  try {
+    await authClient.resendSignUpOtp(registrationId);
+    Alert.alert(
+      locale === 'en' ? 'Code sent' : 'کد ارسال شد',
+      locale === 'en' ? 'If the registration is eligible, a new code was sent.' : 'در صورت واجد شرایط بودن، کد تازه ارسال شد.'
+    );
+  } catch (err: any) {
+    Alert.alert(t('error') || 'Could not resend code', err?.message || 'Try again later.');
   } finally {
     setLoading(false);
   }
@@ -151,6 +193,40 @@ const handleSignUp = async () => {
           {/* FORM */}
           <View style={styles.form}>
 
+            {registrationId ? (
+              <>
+                <Text style={styles.subText}>
+                  {locale === 'en'
+                    ? `Enter the six-digit code sent to ${email.trim().toLowerCase()}.`
+                    : `کد شش‌رقمی ارسال‌شده به ${email.trim().toLowerCase()} را وارد کنید.`}
+                </Text>
+                <View style={styles.inputWrapper}>
+                  <Text style={styles.label}>
+                    {(locale === 'en' ? 'EMAIL VERIFICATION CODE' : 'کد تایید ایمیل').toUpperCase()}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="000000"
+                    placeholderTextColor="#BBB"
+                    value={verificationCode}
+                    onChangeText={setVerificationCode}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
+                </View>
+                <TouchableOpacity
+                  style={styles.guestButton}
+                  onPress={handleResendVerification}
+                  disabled={loading}
+                >
+                  <Text style={styles.guestButtonText}>
+                    {locale === 'en' ? 'Resend verification code' : 'ارسال دوباره کد تایید'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
             {/* NAME */}
             <View style={styles.inputWrapper}>
               <Text style={[styles.label]}>
@@ -247,10 +323,12 @@ placeholder={t("phonePlaceholder") || "ENTER YOUR PHONE NUMBER"}
     </TouchableOpacity>
   </View>
 </View>
+              </>
+            )}
 
             {/* 🎯 THE COMPLIANT CHECKBOX ROW ELEMENT STRIP LAYOUT */}
                      {/* 🎯 THE ACCURATE LEGAL COMPLIANCE ELEMENT LABELS STRUCTURE */}
-            <View style={[styles.checkboxContainer, isRTL && { flexDirection: "row-reverse" }]}>
+            {!registrationId && <View style={[styles.checkboxContainer, isRTL && { flexDirection: "row-reverse" }]}>
               <TouchableOpacity 
                 style={[styles.checkboxBox, isChecked && styles.checkboxBoxChecked]} 
                 activeOpacity={0.8}
@@ -293,7 +371,7 @@ placeholder={t("phonePlaceholder") || "ENTER YOUR PHONE NUMBER"}
                   {locale === "en" ? "." : " موافقت می‌کنم."}
                 </Text>
               </View>
-            </View>
+            </View>}
 
 
             {/* REGISTER BUTTON */}
@@ -303,15 +381,17 @@ placeholder={t("phonePlaceholder") || "ENTER YOUR PHONE NUMBER"}
                 styles.signUpBtn,
                 (!isChecked || loading) && styles.disabledSignUpBtnState
               ]}
-              onPress={handleSignUp}
-              disabled={loading || !isChecked}
+              onPress={registrationId ? handleVerifyEmail : handleSignUp}
+              disabled={loading || (!registrationId && !isChecked)}
               activeOpacity={0.8}
             >
               {loading ? (
                 <ActivityIndicator color="#FFF" />
               ) : (
                 <Text style={styles.signUpBtnText}>
-                  {(t("register") || "REGISTER").toUpperCase()}
+                  {registrationId
+                    ? (locale === 'en' ? 'VERIFY EMAIL' : 'تایید ایمیل')
+                    : (t("register") || "REGISTER").toUpperCase()}
                 </Text>
               )}
             </TouchableOpacity>

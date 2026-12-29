@@ -41,23 +41,16 @@ function ShopLayoutContent() {
 
   useEffect(() => {
     let mounted = true;
-    let readyTimer: ReturnType<typeof setTimeout> | undefined;
 
     async function prepareShopSystem() {
       setInitializationError(null);
 
       try {
         await initOfflineDb();
-        await new Promise<void>((resolve) => {
-          readyTimer = setTimeout(resolve, 1200);
-        });
-
         if (!mounted) return;
 
         setIsBootComplete(true);
-        readyTimer = setTimeout(() => {
-          if (mounted) setAppIsReady(true);
-        }, 300);
+        setAppIsReady(true);
       } catch (error) {
         console.error('Shop database initialization failed:', error);
         if (mounted) {
@@ -72,7 +65,6 @@ function ShopLayoutContent() {
 
     return () => {
       mounted = false;
-      if (readyTimer) clearTimeout(readyTimer);
     };
   }, [retryCount]);
 

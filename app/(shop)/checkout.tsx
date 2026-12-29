@@ -61,6 +61,63 @@ const [form, setForm] = useState({
   whatsapp: '',
   address: '',
 });
+
+  // Reuse the most recent delivery details for convenience. These values are
+  // copied into this order's editable form; changing them does not rewrite a
+  // previous order or the account profile.
+  useEffect(() => {
+    let active = true;
+    const prefillFromProfile = () => {
+      const user = session?.user ?? cachedUser;
+      if (!user) return;
+      setForm((current) => ({
+        ...current,
+        name: current.name || String(user.name || user.customerName || ''),
+        phone: current.phone || String(user.phoneNumber || user.phone || ''),
+        whatsapp: current.whatsapp || String(user.whatsappNumber || user.whatsapp || ''),
+        address: current.address || String(user.address || ''),
+      }));
+    };
+    prefillFromProfile();
+
+    const token = session?.session?.token;
+    if (!token) return () => { active = false; };
+    void (async () => {
+      try {
+        const headers = { Authorization: `Bearer ${String(token).trim()}` };
+        const profileResponse = await fetch(`${API_URL}/api/user/me`, { headers, cache: 'no-store' });
+        if (profileResponse.ok) {
+          const payload = await profileResponse.json();
+          const user = payload?.user;
+          if (active && user) {
+            setForm((current) => ({
+              ...current,
+              name: current.name || String(user.name || ''),
+              phone: current.phone || String(user.phoneNumber || ''),
+              whatsapp: current.whatsapp || String(user.whatsappNumber || ''),
+              address: current.address || String(user.address || ''),
+            }));
+          }
+        }
+
+        const ordersResponse = await fetch(`${API_URL}/api/orders/my-orders`, { headers, cache: 'no-store' });
+        if (!ordersResponse.ok) return;
+        const ordersPayload = await ordersResponse.json();
+        const previousOrder = Array.isArray(ordersPayload) ? ordersPayload[0] : ordersPayload?.data?.[0];
+        if (!active || !previousOrder) return;
+        setForm((current) => ({
+          ...current,
+          name: current.name || String(previousOrder.customerName || previousOrder.name || ''),
+          phone: current.phone || String(previousOrder.phone || previousOrder.phoneNumber || ''),
+          whatsapp: current.whatsapp || String(previousOrder.whatsappNumber || previousOrder.whatsapp || ''),
+          address: current.address || String(previousOrder.address || previousOrder.deliveryAddress || ''),
+        }));
+      } catch {
+        // Profile values remain usable when order history is temporarily offline.
+      }
+    })();
+    return () => { active = false; };
+  }, [session?.session?.token, session?.user, cachedUser]);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<CheckoutField, string>>>({});
   const checkoutScrollRef = useRef<ScrollView>(null);
   const checkoutSectionY = useRef(0);
@@ -1173,6 +1230,12 @@ const totals = useMemo(() => {
           price: Number(
             item.price ?? 0
           ),
+          originalPrice: item.originalPrice == null
+            ? undefined
+            : Number(item.originalPrice),
+          flashSaleItemId: item.flashSaleItemId || undefined,
+          flashSaleCampaignId: item.flashSaleCampaignId || undefined,
+          variantKey: item.variantKey || undefined,
           selectedSize:
             item.selectedSize || null,
           selectedColor:
@@ -1560,7 +1623,7 @@ items: totals.itemPricing.map(
 
 
 return (
-  <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+  <View style={{ flex: 1, backgroundColor: '#F7F7F8' }}>
      <KeyboardAvoidingView
        style={{ flex: 1 }}
        behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -2946,7 +3009,7 @@ return (
       description="Brand Gallery uses your live location to improve delivery accuracy, estimate arrival times, and automatically position your delivery pin."
       onCancel={() => {
     setShowCustomPermissionModal(false);
-    setSkipGpsPrompt(true); // 🔥 CRITICAL FIX
+    setSkipGpsPromptThisSession(true);
   }}
   onAllow={async () => {
   try {
@@ -3087,7 +3150,7 @@ return (
 const styles = StyleSheet.create({
  container: {
   flex: 1,
-  backgroundColor: '#FFFFFF'
+  backgroundColor: '#F7F7F8'
 },
 
   // ================================================================
@@ -3499,10 +3562,10 @@ promoRow: {
 
 promoInput: {
   flex: 1,
-  height: 46,
+  height: 49,
   borderWidth: 1,
-  borderColor: '#DDDDDD',
-  borderRadius: 10,
+  borderColor: '#EAEAEA',
+  borderRadius: 12,
   paddingHorizontal: 13,
   fontSize: 13,
   color: '#111111',
@@ -3925,11 +3988,11 @@ sectionLabel: {
 },
  gpsBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   gpsBtnText: { fontSize: 9, fontWeight: '700', color: '#000000', letterSpacing: 1 },
-  input: { height: 44, borderBottomWidth: 1, borderBottomColor: '#EAEAEA', paddingVertical: 10, marginBottom: 16, fontSize: 13, color: '#000000', letterSpacing: 0.4 },
-  inputError: { borderBottomColor: '#DC2626' },
-  phoneFieldError: { borderBottomColor: '#DC2626' },
+  input: { minHeight: 49, borderWidth: 1, borderColor: '#EAEAEA', borderRadius: 12, backgroundColor: '#FFFFFF', paddingHorizontal: 13, paddingVertical: 11, marginBottom: 14, fontSize: 13, color: '#111111', letterSpacing: 0.2 },
+  inputError: { borderColor: '#DC2626' },
+  phoneFieldError: { borderColor: '#DC2626' },
   fieldError: { color: '#DC2626', fontSize: 12, marginTop: -10, marginBottom: 12 },
-  phoneField: { height: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#EAEAEA', marginBottom: 16 },
+  phoneField: { minHeight: 49, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#EAEAEA', borderRadius: 12, backgroundColor: '#FFFFFF', marginBottom: 14, paddingHorizontal: 4 },
   countryCodeButton: { minWidth: 76, height: 36, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRightWidth: 1, borderRightColor: '#E5E5E5' },
   countryCodeText: { fontSize: 13, fontWeight: '800', color: '#111111' },
   phoneInput: { flex: 1, height: 48, paddingHorizontal: 12, fontSize: 13, color: '#000000' },

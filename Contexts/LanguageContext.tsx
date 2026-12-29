@@ -35,7 +35,7 @@ export async function syncLanguagePreference(locale?: Locale) {
 
 type LanguageContextValue = {
   locale: Locale;
-  setLanguage: (locale: Locale) => Promise<void>; // Renamed for clarity
+  setLanguage: (locale: Locale) => Promise<void>;
   t: (key: string) => string;
   isRTL: boolean;
   languages: typeof LANGUAGES;

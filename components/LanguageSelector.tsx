@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLanguage } from '@/Contexts/LanguageContext';
 
 export default function LanguageSelector() {
-  const { locale, setLocale, t, languages, isRTL } = useLanguage();
+  const { locale, setLanguage, t, languages, isRTL } = useLanguage();
 
   return (
     <View style={[styles.container, isRTL && styles.rtlRow]}>
@@ -16,7 +16,7 @@ export default function LanguageSelector() {
               styles.option,
               locale === language.code && styles.activeOption,
             ]}
-            onPress={() => setLocale(language.code)}
+            onPress={() => void setLanguage(language.code)}
           >
             <Text
               style={[

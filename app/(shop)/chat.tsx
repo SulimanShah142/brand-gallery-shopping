@@ -843,8 +843,8 @@ const handlePickAndUploadImage = async () => {
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: '#F7F7F8' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F7F7F8' },
   initText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginTop: 12, color: '#444444' },
   
    textMe: { color: '#FFFFFF' },
@@ -915,14 +915,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAFAFA',
     borderWidth: 1,
     borderColor: '#EAEAEA',
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 16,
     paddingTop: Platform.OS === 'ios' ? 10 : 6,
     paddingBottom: Platform.OS === 'ios' ? 10 : 6,
     fontSize: 13,
     color: '#000000',
     fontWeight: '500',
-    maxHeight: 100,
+    minHeight: 48,
+    maxHeight: 112,
     textAlignVertical: 'center'
   },
   toolbarSubmitSendBtn: {

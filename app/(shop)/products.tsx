@@ -35,6 +35,7 @@ const SearchInput = React.memo(({ value, onChangeText, isRTL, t }: any) => {
     />
   );
 });
+SearchInput.displayName = 'SearchInput';
 const ProductsHeader = React.memo(
   ({
     searchQuery,
@@ -81,6 +82,7 @@ const ProductsHeader = React.memo(
     );
   }
 );
+ProductsHeader.displayName = 'ProductsHeader';
 
 // ==========================================
 // PRIMARY EXPORTED USER STORE CATALOG MAIN ENGINE
@@ -384,7 +386,7 @@ const addToCart = (product: any) => {
 const styles = StyleSheet.create({
   container: { 
     flex: 1, 
-    backgroundColor: '#FFFFFF' 
+    backgroundColor: '#F7F7F8'
   },
   center: { 
     flex: 1, 
@@ -412,7 +414,7 @@ const styles = StyleSheet.create({
   },
   headerDivider: { 
     height: 2, 
-    backgroundColor: '#000000', 
+    backgroundColor: '#111111',
     width: 32, 
     marginTop: 8,
     marginBottom: 4
@@ -421,12 +423,12 @@ const styles = StyleSheet.create({
     marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F5F5F7',
+    backgroundColor: '#FFFFFF',
     borderWidth: 0.5,
     borderColor: '#EAEAEA',
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 44,
+    height: 48,
   },
   searchInput: {
     flex: 1,

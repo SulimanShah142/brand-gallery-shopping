@@ -23,6 +23,14 @@ const buildSessionShape = (token: string, user: any) => {
   };
 };
 
+const persistSession = async (token: string, user: any) => {
+  await SecureStore.deleteItemAsync('guest_mode').catch(() => {});
+  await SecureStore.setItemAsync('custom_user_session_token', token);
+  await SecureStore.setItemAsync('cached_user_profile', JSON.stringify(user));
+  const nextSession = buildSessionShape(token, user);
+  emitSession(nextSession);
+};
+
 // 🎯 REMOVED: bootstrapSession(); is NO LONGER fired automatically on global file import pass!
 
 export const authClient = {
@@ -154,27 +162,77 @@ if (!token) {
     });
     const data = await res.json();
     if (!res.ok || !data?.session?.token) throw new Error(data?.error || 'Authentication failed');
-    await SecureStore.deleteItemAsync('guest_mode').catch(() => {});
-    await SecureStore.setItemAsync('custom_user_session_token', data.session.token);
-    await SecureStore.setItemAsync('cached_user_profile', JSON.stringify(data.session.user));
-    const nextSession = buildSessionShape(data.session.token, data.session.user);
-    emitSession(nextSession);
+    await persistSession(data.session.token, data.session.user);
     return data;
   },
 
-  signUpDirect: async ({ email, password, name, phone }: any) => {
+  signUpDirect: async ({
+    email,
+    password,
+    name,
+    phone,
+  }: { email: string; password: string; name: string; phone?: string }) => {
     const res = await fetch(`${API_URL}/api/auth/sign-up/direct`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, name, phone })
     });
     const data = await res.json();
-    if (!res.ok || !data?.session?.token) throw new Error(data?.error || 'Registration failed');
-    await SecureStore.deleteItemAsync('guest_mode').catch(() => {});
-    await SecureStore.setItemAsync('custom_user_session_token', data.session.token);
-    await SecureStore.setItemAsync('cached_user_profile', JSON.stringify(data.session.user));
-    const nextSession = buildSessionShape(data.session.token, data.session.user);
-    emitSession(nextSession);
+    if (!res.ok || typeof data?.registrationId !== 'string') {
+      throw new Error(data?.error || 'Registration failed');
+    }
+    return data;
+  },
+
+  verifySignUpOtp: async (
+    email: string,
+    registrationId: string,
+    otp: string,
+    phoneNumber?: string
+  ) => {
+    const res = await fetch(`${API_URL}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, registrationId, otp, purpose: 'signup_email', phoneNumber })
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.session?.token) {
+      throw new Error(data?.error || 'Email verification failed');
+    }
+    await persistSession(data.session.token, data.session.user);
+    return data;
+  },
+
+  acceptOtpSession: async (session: { token: string; user: any }) => {
+    if (!session?.token || !session?.user) throw new Error('Invalid authenticated session');
+    await persistSession(session.token, session.user);
+    return session;
+  },
+
+  changePasswordDirect: async (currentPassword: string, newPassword: string) => {
+    const token = await SecureStore.getItemAsync('custom_user_session_token');
+    if (!token) throw new Error('Your session has expired. Sign in again.');
+    const res = await fetch(`${API_URL}/api/user/password/change`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token.trim()}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Password change failed');
+    return data;
+  },
+
+  resendSignUpOtp: async (registrationId: string) => {
+    const res = await fetch(`${API_URL}/api/auth/sign-up/resend-verification-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ registrationId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Could not resend verification code');
     return data;
   },
 

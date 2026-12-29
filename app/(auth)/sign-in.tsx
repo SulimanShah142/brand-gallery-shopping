@@ -88,7 +88,7 @@ export default function SignIn() {
       );
     }
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || password.length === 0) {
       return Alert.alert(
         t("error") || "Missing Fields",
         locale === "en"
@@ -101,7 +101,7 @@ export default function SignIn() {
 
     try {
       // Use centralized authClient to perform sign-in and emit session
-      await authClient.signInDirect(email.trim().toLowerCase(), password.trim());
+      await authClient.signInDirect(email.trim().toLowerCase(), password);
 
       // Redirect on success (authClient emits session internally)
       const returnTo = Array.isArray(params.returnTo) ? params.returnTo[0] : params.returnTo;

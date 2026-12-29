@@ -49,6 +49,8 @@ export const user = pgTable(
 
     image: text("image"),
 
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+
     // OPTIONAL PHONE LOGIN
     phoneNumber: text("phone_number")
       .unique(),
@@ -58,6 +60,12 @@ export const user = pgTable(
     )
       .notNull()
       .default(false),
+
+    whatsappNumber: text("whatsapp_number"),
+    address: text("address"),
+    city: text("city"),
+    locationLatitude: decimal("location_latitude", { precision: 10, scale: 7 }),
+    locationLongitude: decimal("location_longitude", { precision: 10, scale: 7 }),
 
     role: roleEnum("role")
       .notNull()
@@ -187,10 +195,14 @@ export const advertisements = pgTable('advertisements', {
   id: uuid('id').primaryKey().defaultRandom(),
 
   productId: uuid('product_id')
-    .notNull()
     .references(() => products.id, {
       onDelete: 'cascade',
     }),
+
+  imageUrl: text('image_url'),
+  destinationUrl: text('destination_url'),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
 
   title: text('title'),
   titlePs: text('title_ps'),
@@ -200,7 +212,7 @@ export const advertisements = pgTable('advertisements', {
   subtitlePs: text('subtitle_ps'),
   subtitleFa: text('subtitle_fa'),
 
-  isActive: boolean('is_active').default(true),
+  isActive: boolean('is_active').notNull().default(true),
 
   sortOrder: integer('sort_order').default(0),
 
@@ -1365,15 +1377,33 @@ export const reviews = pgTable("reviews", {
   // Keep reviews tied to the product but DO NOT cascade-delete them if a product is soft-deleted
   productId: uuid("product_id").notNull().references(() => products.id),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: 'cascade' }),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: 'cascade' }),
+  orderItemId: uuid("order_item_id").references(() => orderItems.id, { onDelete: 'cascade' }),
   rating: integer("rating").notNull(), 
   comment: text("comment"),
   
   // 🎯 THE CRITICAL CONFIGURATION FIX: Add the missing images column to the layout!
   // This gives your database engine a text column slot to store the UploadThing JSON arrays.
   images: text("images").default("[]").notNull(), 
+  isVisible: boolean("is_visible").notNull().default(true),
 
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  orderItemUnique: uniqueIndex("reviews_order_item_unique_idx").on(table.orderItemId),
+  orderIdx: index("reviews_order_idx").on(table.orderId),
+}));
+
+export const reviewReports = pgTable("review_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: 'cascade' }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: 'cascade' }),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  reporterReviewUnique: uniqueIndex("review_reports_user_review_idx").on(table.userId, table.reviewId),
+  statusIdx: index("review_reports_status_idx").on(table.status),
+}));
 
 // Update the user table if you want to track total reviews (optional)
 

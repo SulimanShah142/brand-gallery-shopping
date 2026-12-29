@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { io } from "socket.io-client";
+import { io, type Socket } from "socket.io-client";
 
 // Replace with your server's IP address (e.g., http://192.168.1.10:3000)
 const SOCKET_URL = 'http://192.168.1.3:3000';
 
 export default function ChatScreen() {
-  const [socket, setSocket] = useState(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
   const [message, setMessage] = useState("");
-  const [chatMessages, setChatMessages] = useState([]);
+  const [chatMessages, setChatMessages] = useState<unknown[]>([]);
 
   useEffect(() => {
     // Initialize connection
@@ -18,11 +18,13 @@ export default function ChatScreen() {
     setSocket(newSocket);
 
     // Listen for incoming messages
-    newSocket.on("receive_message", (data) => {
+    newSocket.on("receive_message", (data: unknown) => {
       setChatMessages((prev) => [...prev, data]);
     });
 
-    return () => newSocket.disconnect();
+    return () => {
+      newSocket.disconnect();
+    };
   }, []);
 
   const sendMessage = () => {

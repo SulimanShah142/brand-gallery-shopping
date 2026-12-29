@@ -1,33 +1,43 @@
-import { View, Text, StyleSheet, Switch, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { authClient } from '../lib/auth-client';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { API_URL } from '../lib/config';
 
 export default function SettingsPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
- const [name, setName] = useState(session?.user?.name || '');
+  const [name, setName] = useState(session?.user?.name || '');
   const [email, setEmail] = useState(session?.user?.email || '');
-  const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setName(session?.user?.name || '');
+    setEmail(session?.user?.email || '');
+  }, [session?.user?.email, session?.user?.name]);
 
   const handleUpdate = async () => {
     setLoading(true);
     try {
-      // Placeholder save handler — implement API call if desired
-      await Promise.resolve();
-      Alert.alert('Saved', 'Profile save is not implemented in this build.');
+      const token = session?.session?.token;
+      if (!token) throw new Error('Please sign in again.');
+      const response = await fetch(`${API_URL}/api/user/update-profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || 'Failed to save profile.');
+      Alert.alert('Saved', 'Your profile information was updated.');
     } catch (e) {
-      Alert.alert('Error', 'Failed to save profile.');
+      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to save profile.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await authClient.signOut();
-    router.replace('/sign-in');
   };
 
 return (
@@ -41,6 +51,12 @@ return (
       <TouchableOpacity onPress={handleUpdate} disabled={loading} style={styles.headerIcon}>
         {loading ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.saveBtn}>SAVE</Text>}
       </TouchableOpacity>
+    </View>
+
+    <View style={styles.pageIntro}>
+      <Text style={styles.eyebrow}>ACCOUNT / PROFILE</Text>
+      <Text style={styles.introTitle}>Your information</Text>
+      <Text style={styles.introSubtitle}>Keep your contact details up to date for a smoother delivery.</Text>
     </View>
 
     {/* PROFILE IMAGE SECTION */}
@@ -79,16 +95,6 @@ return (
         <Ionicons name="lock-closed-outline" size={14} color="#CCC" style={styles.lockIcon} />
       </View>
 
-      <View style={styles.inputBox}>
-        <Text style={styles.label}>PHONE NUMBER</Text>
-        <TextInput 
-          style={styles.input} 
-          value={phone} 
-          onChangeText={setPhone} 
-          placeholder="+93 7xx xxx xxx"
-          keyboardType="phone-pad"
-        />
-      </View>
     </View>
 
     {/* LOGOUT - Minimalist Footer Link */}
@@ -102,34 +108,39 @@ return (
 );
 }
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { paddingBottom: 60 },
+  container: { flex: 1, backgroundColor: '#F7F7F8' },
+  content: { paddingBottom: 40 },
   
   header: { 
     flexDirection: 'row', 
     justifyContent: 'space-between', 
     alignItems: 'center', 
-    paddingHorizontal: 16, 
+    paddingHorizontal: 18,
     paddingTop: 60, 
     paddingBottom: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F5'
+    borderBottomColor: '#EAEAEA',
+    backgroundColor: '#F7F7F8'
   },
-  headerIcon: { width: 50 },
-  headerTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 1.5, color: '#000' },
-  saveBtn: { fontSize: 12, fontWeight: '800', color: '#000', textAlign: 'right' },
+  headerIcon: { width: 50, minHeight: 40, justifyContent: 'center' },
+  headerTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: '#111111' },
+  saveBtn: { fontSize: 10, fontWeight: '900', color: '#111111', textAlign: 'right', letterSpacing: 0.8 },
   
-  avatarSection: { alignItems: 'center', marginTop: 40, marginBottom: 30 },
+  pageIntro: { paddingHorizontal: 20, paddingTop: 14 },
+  eyebrow: { color: '#999999', fontSize: 9, fontWeight: '900', letterSpacing: 1.6, marginBottom: 6 },
+  introTitle: { color: '#111111', fontSize: 23, fontWeight: '900', letterSpacing: -0.4 },
+  introSubtitle: { color: '#777777', fontSize: 12, lineHeight: 17, marginTop: 5 },
+  avatarSection: { alignItems: 'center', marginTop: 22, marginBottom: 20 },
   avatarWrapper: { position: 'relative' },
   avatarCircle: { 
     width: 90, 
     height: 90, 
     borderRadius: 45, 
-    backgroundColor: '#F9F9F9', 
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center', 
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#F0F0F0'
+    borderColor: '#EAEAEA'
   },
   avatarText: { fontSize: 32, fontWeight: '300', color: '#000' },
   cameraIcon: {
@@ -142,40 +153,49 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#FFF'
   },
-  userName: { marginTop: 15, fontSize: 14, fontWeight: '700', letterSpacing: 1 },
+  userName: { marginTop: 12, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
 
-  form: { paddingHorizontal: 25 },
+  form: { marginHorizontal: 18, padding: 18, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EAEAEA' },
   inputBox: { 
-    marginBottom: 30, 
-    borderBottomWidth: 1, 
-    borderBottomColor: '#EEEEEE',
+    marginBottom: 14,
     position: 'relative' 
   },
   label: { 
-    fontSize: 10, 
-    fontWeight: '800', 
-    color: '#999', 
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#666666',
     letterSpacing: 1,
-    marginBottom: 5 
+    marginBottom: 7,
+    textTransform: 'uppercase'
   },
   input: { 
-    paddingVertical: 12, 
-    fontSize: 15, 
-    color: '#000',
-    fontWeight: '500' 
+    minHeight: 49,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 13,
+    color: '#111111',
+    backgroundColor: '#FAFAFA',
+    borderWidth: 1,
+    borderColor: '#EAEAEA',
+    borderRadius: 12,
+    fontWeight: '600'
   },
-  lockIcon: { position: 'absolute', right: 0, bottom: 15 },
+  lockIcon: { position: 'absolute', right: 12, bottom: 17 },
 
   logoutWrapper: { 
-    marginTop: 40, 
+    marginHorizontal: 18,
+    marginTop: 16,
     alignItems: 'center',
-    paddingVertical: 20
+    paddingVertical: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8CDCD',
+    backgroundColor: '#FFF9F9'
   },
   logoutText: { 
-    fontSize: 11, 
-    fontWeight: '800', 
-    color: '#999', 
-    letterSpacing: 2,
-    textDecorationLine: 'underline' 
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#9A5555',
+    letterSpacing: 1.2
   }
 });

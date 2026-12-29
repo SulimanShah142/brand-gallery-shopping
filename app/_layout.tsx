@@ -1,15 +1,48 @@
 import { Stack, useRouter, useRootNavigationState } from 'expo-router';
-import { useEffect, useRef } from "react";
-import { InteractionManager, Linking } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, InteractionManager, Linking, View } from 'react-native';
 import { Settings, AppLink } from 'react-native-fbsdk-next';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { OneSignal } from 'react-native-onesignal';
 
 import { LanguageProvider, syncLanguagePreference } from '@/Contexts/LanguageContext';
 import { CartProvider } from '@/Contexts/CartContext';
 import { BadgeProvider } from '@/Contexts/BadgeContext';
 import { initOneSignal } from '@/lib/notiifcations';
 import { authClient } from '@/lib/auth-client';
+import { resolveNotificationDestination } from '@/lib/notification-navigation';
 import { AppUpdateBanner } from '@/components/AppUpdateBanner';
+
+function AppStartup({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    void Promise.all([
+      authClient.initClientAsync(),
+      initOneSignal(null).catch((error) => {
+        console.warn('OneSignal startup initialization failed:', error);
+      }),
+    ]).then(() => {
+      if (active) setReady(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!ready) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' }}>
+        <ActivityIndicator color="#111111" />
+      </View>
+    );
+  }
+
+  return children;
+}
 
 function OneSignalBootstrap() {
   useEffect(() => {
@@ -56,9 +89,77 @@ function DeepLinkHandler() {
   const router = useRouter();
   const navigationState = useRootNavigationState();
   const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingNotificationRef = useRef<{ data: unknown } | null>(null);
+  const navigationReadyRef = useRef(false);
+  navigationReadyRef.current = Boolean(navigationState?.key);
+
+  const navigateFromNotification = useCallback((data: unknown) => {
+    if (!navigationReadyRef.current) {
+      pendingNotificationRef.current = { data };
+      return;
+    }
+
+    const destination = resolveNotificationDestination(data);
+    switch (destination.kind) {
+      case 'product':
+        router.replace({ pathname: '/product/[id]', params: { id: destination.id } });
+        break;
+      case 'order':
+        router.replace({ pathname: '/orders/[id]', params: { id: destination.id } });
+        break;
+      case 'chat':
+        router.replace({
+          pathname: '/(shop)/chat',
+          params: destination.conversationId ? { conversationId: destination.conversationId } : {},
+        });
+        break;
+      case 'flash-sales':
+        router.replace('/flash-sales');
+        break;
+      case 'products':
+        router.replace('/products');
+        break;
+      case 'home':
+        router.replace('/(shop)');
+        break;
+    }
+  }, [router]);
+
+  useEffect(() => {
+    let active = true;
+    let listenerAttached = false;
+
+    const notificationClickListener = (event: any) => {
+      const notification = event?.notification || event?.getNotification?.();
+      const data = notification?.additionalData || notification?.getAdditionalData?.();
+      navigateFromNotification(data);
+    };
+
+    void initOneSignal(null)
+      .then(() => {
+        if (!active) return;
+        OneSignal.Notifications.addEventListener('click', notificationClickListener);
+        listenerAttached = true;
+      })
+      .catch((error) => {
+        console.warn('OneSignal notification click listener setup failed:', error);
+      });
+
+    return () => {
+      active = false;
+      if (listenerAttached) {
+        OneSignal.Notifications.removeEventListener('click', notificationClickListener);
+      }
+    };
+  }, [navigateFromNotification]);
 
   useEffect(() => {
     if (!navigationState?.key) return;
+    if (pendingNotificationRef.current !== null) {
+      const pendingNotification = pendingNotificationRef.current.data;
+      pendingNotificationRef.current = null;
+      navigateFromNotification(pendingNotification);
+    }
 
     let nativeSdkTimer: ReturnType<typeof setTimeout> | undefined;
     let deferredAppLinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -276,7 +377,7 @@ function DeepLinkHandler() {
         clearTimeout(navigationTimerRef.current);
       }
     };
-  }, [router, navigationState?.key]);
+  }, [router, navigationState?.key, navigateFromNotification]);
 
   return null;
 }
@@ -284,22 +385,24 @@ function DeepLinkHandler() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <LanguageProvider>
-        <CartProvider>
-          <BadgeProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-              }}
-            />
+      <AppStartup>
+        <LanguageProvider>
+          <CartProvider>
+            <BadgeProvider>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                }}
+              />
 
-            <DeepLinkHandler />
-            <OneSignalBootstrap />
+              <DeepLinkHandler />
+              <OneSignalBootstrap />
 
-            <AppUpdateBanner />
-          </BadgeProvider>
-        </CartProvider>
-      </LanguageProvider>
+              <AppUpdateBanner />
+            </BadgeProvider>
+          </CartProvider>
+        </LanguageProvider>
+      </AppStartup>
     </SafeAreaProvider>
   );
 }

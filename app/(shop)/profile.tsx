@@ -117,12 +117,97 @@ function TabBar({
   );
 }
 
+function PasswordChangeSection() {
+  const { t } = useLanguage();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleChangePassword = async () => {
+    if (newPassword.length < 8) {
+      Alert.alert(t('error') || 'Error', 'Your new password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert(t('error') || 'Error', 'The new passwords do not match.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await authClient.changePasswordDirect(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      Alert.alert(t('success') || 'Success', 'Password changed. Other active sessions were signed out.');
+    } catch (error) {
+      Alert.alert(t('error') || 'Error', error instanceof Error ? error.message : 'Password change failed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.passwordChangeSection}>
+      <Text style={styles.sectionLabel}>PASSWORD AND SECURITY</Text>
+      <View style={styles.field}>
+        <Text style={styles.label}>CURRENT PASSWORD</Text>
+        <TextInput
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          style={styles.input}
+          secureTextEntry
+          autoCapitalize="none"
+          textContentType="password"
+        />
+      </View>
+      <View style={styles.field}>
+        <Text style={styles.label}>NEW PASSWORD</Text>
+        <TextInput
+          value={newPassword}
+          onChangeText={setNewPassword}
+          style={styles.input}
+          secureTextEntry
+          autoCapitalize="none"
+          textContentType="newPassword"
+        />
+      </View>
+      <View style={styles.field}>
+        <Text style={styles.label}>CONFIRM NEW PASSWORD</Text>
+        <TextInput
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          style={styles.input}
+          secureTextEntry
+          autoCapitalize="none"
+          textContentType="newPassword"
+        />
+      </View>
+      <TouchableOpacity
+        style={styles.passwordChangeButton}
+        onPress={handleChangePassword}
+        disabled={saving || !currentPassword || !newPassword || !confirmPassword}
+      >
+        {saving
+          ? <ActivityIndicator color="#FFF" />
+          : <Text style={styles.passwordChangeButtonText}>CHANGE PASSWORD</Text>}
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 function ProfileTab({
   name,
   setName,
   phone,
   setPhone,
+  whatsapp,
+  setWhatsapp,
+  address,
+  setAddress,
+  city,
+  setCity,
   displayEmail,
   locale,
   languages,
@@ -172,11 +257,14 @@ console.log(languages);
       if (!res.ok) throw new Error(data?.error || 'Deletion failed');
 
       // Force broadcast account eviction cleanly through central state mutator hooks
-      await authClient.signOut().catch(() => {});
+      await authClient.signOut();
 
       Alert.alert(
         isRTL ? "موفقیت" : "Success",
-        isRTL ? "حساب شما حذف شد." : "Your account has been deleted."
+        isRTL
+          ? "حساب شما حذف شد. سوابق سفارش و اسناد لازم برای مدیران به‌صورت ناشناس حفظ شدند."
+          : "Your account has been deleted. Order history and required admin records were kept with personal details removed.",
+        [{ text: isRTL ? "تأیید" : "OK", onPress: () => router.replace('/(auth)/sign-in') }]
       );
     } catch (e: any) {
       Alert.alert(isRTL ? "خطا" : "Error", e?.message || 'Failed to delete account.');
@@ -254,11 +342,44 @@ console.log(languages);
 
         <TextInput
           value={phone}
-          onChangeText={setPhone}
           style={styles.input}
           placeholder={t('phoneNumber')}
+          editable={false}
+        />
+        <Text style={styles.profilePhoneHint}>
+          {t('phoneVerificationRequired') || 'Phone changes require verification and are not available here yet.'}
+        </Text>
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t('whatsappNumber') || 'WHATSAPP NUMBER'}</Text>
+        <TextInput
+          value={whatsapp}
+          onChangeText={setWhatsapp}
+          style={styles.input}
+          placeholder={t('whatsappNumber') || 'WhatsApp number'}
+          keyboardType="phone-pad"
         />
       </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t('city') || 'CITY'}</Text>
+        <TextInput value={city} onChangeText={setCity} style={styles.input} placeholder={t('city') || 'City'} />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t('address') || 'DELIVERY ADDRESS'}</Text>
+        <TextInput
+          value={address}
+          onChangeText={setAddress}
+          style={[styles.input, styles.profileAddressInput, isRTL && { textAlign: 'right' }]}
+          placeholder={t('address') || 'Street, district, and nearby landmark'}
+          multiline
+          textAlignVertical="top"
+        />
+      </View>
+
+      <PasswordChangeSection />
 
       <View style={styles.languageSection}>
        <Text
@@ -418,7 +539,7 @@ if (!orders.length) {
           {t('noOrdersYet')}
         </Text>
 
-        <Text style={styles.emptySubText}>
+        <Text style={styles.emptyText}>
           {t('noOrdersYetDescription')}
         </Text>
       </View>
@@ -621,7 +742,7 @@ function ReviewsTab({ reviews }: { reviews: any[] }) {
           {t('noReviewsYet')}
         </Text>
 
-        <Text style={styles.emptySubText}>
+        <Text style={styles.emptyText}>
           {t('noReviewsYetDescription')}
         </Text>
       </View>
@@ -983,6 +1104,9 @@ export default function ProfileScreen() {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
   const [displayEmail, setDisplayEmail] = useState('');
 const [reviews, setReviews] = useState<any[]>([]);
 const [reviewsMap, setReviewsMap] = useState<Record<string, any>>({});
@@ -1025,8 +1149,33 @@ const [activeReviewItem, setActiveReviewItem] = useState<any>(null);
       setName(String(resolvedProfileName).trim());
       setPhone(String(resolvedProfilePhone).replace(/\s/g, '').trim());
       setDisplayEmail(String(resolvedProfileEmail).toLowerCase().trim());
+      setWhatsapp(String(userRecordNode?.whatsappNumber || '').trim());
+      setAddress(String(userRecordNode?.address || '').trim());
+      setCity(String(userRecordNode?.city || '').trim());
     }
   }, [sessionData]);
+
+  useEffect(() => {
+    const token = sessionData?.session?.token;
+    if (!token) return;
+    let active = true;
+    void fetch(`${API_URL}/api/user/me`, {
+      headers: { Authorization: `Bearer ${String(token).trim()}` },
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const payload = await response.json();
+      const user = payload?.user;
+      if (!active || !user) return;
+      setName((current) => current || String(user.name || ''));
+      setPhone((current) => current || String(user.phoneNumber || ''));
+      setWhatsapp((current) => String(user.whatsappNumber || current));
+      setAddress((current) => String(user.address || current));
+      setCity((current) => String(user.city || current));
+      setDisplayEmail((current) => current || String(user.email || '').toLowerCase());
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [sessionData?.session?.token]);
 
   useEffect(() => {
   const load = async () => {
@@ -1125,7 +1274,9 @@ const visibleReviews = reviewsExpanded
         },
         body: JSON.stringify({
           name: name.trim().slice(0, 80),
-          phone: phone.replace(/[^\d+]/g, '').slice(0, 20)
+          whatsappNumber: whatsapp.trim(),
+          address: address.trim(),
+          city: city.trim(),
         })
       });
 
@@ -1185,11 +1336,14 @@ const visibleReviews = reviewsExpanded
       if (!res.ok) throw new Error(data?.error || 'Deletion failed');
 
       // Force broadcast account eviction cleanly through central state mutator hooks
-      await authClient.signOut().catch(() => {});
+      await authClient.signOut();
 
       Alert.alert(
         isRTL ? "موفقیت" : "Success",
-        isRTL ? "حساب شما حذف شد." : "Your account has been deleted."
+        isRTL
+          ? "حساب شما حذف شد. سوابق سفارش و اسناد لازم برای مدیران به‌صورت ناشناس حفظ شدند."
+          : "Your account has been deleted. Order history and required admin records were kept with personal details removed.",
+        [{ text: isRTL ? "تأیید" : "OK", onPress: () => router.replace('/(auth)/sign-in') }]
       );
     } catch (e: any) {
       Alert.alert(isRTL ? "خطا" : "Error", e?.message || 'Failed to delete account.');
@@ -1255,6 +1409,12 @@ return (
           setName={setName}
           phone={phone}
           setPhone={setPhone}
+          whatsapp={whatsapp}
+          setWhatsapp={setWhatsapp}
+          address={address}
+          setAddress={setAddress}
+          city={city}
+          setCity={setCity}
           displayEmail={displayEmail}
           locale={locale}
           languages={languages}
@@ -1329,19 +1489,19 @@ return (
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF'
+    backgroundColor: '#F7F7F8'
   },
 
   content: {
     paddingBottom: 40
   },
 reviewFormLuxuryCard: {
-  backgroundColor: '#fff',
-  padding: 16,
+  backgroundColor: '#FFFFFF',
+  padding: 17,
   marginTop: 12,
-  borderRadius: 16,
+  borderRadius: 17,
   borderWidth: 1,
-  borderColor: '#eee',
+  borderColor: '#EAEAEA',
 },
 
 reviewFormTitle: {
@@ -1375,11 +1535,12 @@ showMoreText: {
 
 reviewLuxuryInput: {
   borderWidth: 1,
-  borderColor: '#ddd',
+  borderColor: '#EAEAEA',
   borderRadius: 12,
-  padding: 12,
+  padding: 13,
   minHeight: 80,
   marginBottom: 12,
+  backgroundColor: '#FAFAFA',
 },
 
 photoLuxuryBtn: {
@@ -1561,6 +1722,29 @@ languageSection: {
   paddingTop: 10,
 },
 
+passwordChangeSection: {
+  marginTop: 24,
+  paddingTop: 16,
+  borderTopWidth: 1,
+  borderTopColor: '#EDEDED',
+},
+
+passwordChangeButton: {
+  minHeight: 46,
+  marginTop: 8,
+  borderRadius: 12,
+  backgroundColor: '#111',
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+passwordChangeButtonText: {
+  color: '#FFF',
+  fontSize: 11,
+  fontWeight: '800',
+  letterSpacing: 0.8,
+},
+
 sectionLabel: {
   fontSize: 12,
   fontWeight: '700',
@@ -1720,8 +1904,13 @@ avatarWrapper: {
   // FORM (CLEAN SPACING SYSTEM)
   // =========================
   form: {
-    paddingHorizontal: 20,
-    marginBottom: 24
+    marginHorizontal: 18,
+    padding: 17,
+    marginBottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EAEAEA',
+    borderRadius: 17
   },
 
   inputGroup: {
@@ -1737,10 +1926,10 @@ label: {
 },
 
   input: {
-    height: 46,
+    minHeight: 49,
 
     borderWidth: 1,
-    borderColor: '#EDEDED',
+    borderColor: '#EAEAEA',
 
     borderRadius: 12,
 
@@ -1765,6 +1954,20 @@ label: {
     color: '#999',
     marginTop: 5,
     letterSpacing: 0.4
+  },
+
+  profilePhoneHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: '#68716F',
+    marginTop: -10,
+    marginBottom: 16,
+  },
+
+  profileAddressInput: {
+    minHeight: 84,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
 
   

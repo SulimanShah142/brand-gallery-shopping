@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   ScrollView, TouchableOpacity, Text, StyleSheet, View, Alert,
   Dimensions, RefreshControl, TextInput, ActivityIndicator,
-  FlatList, Modal, Animated, Easing,
+  FlatList, Modal, Animated, Easing, Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +39,9 @@ export default function HomePage() {
   const [visualSearching, setVisualSearching] = useState(false);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [advertisements, setAdvertisements] = useState<any[]>([]);
+  const [promoSequenceVisible, setPromoSequenceVisible] = useState(false);
+  const [promoSequenceIndex, setPromoSequenceIndex] = useState(0);
+  const promoSequenceShownRef = useRef(false);
   const homeListRef = useRef<FlatList>(null);
   const adsListRef = useRef<FlatList>(null);
   const [activeAdIndex, setActiveAdIndex] = useState(0);
@@ -685,6 +688,14 @@ const handlePickImage = useCallback(
     return () => clearInterval(interval);
   }, [advertisements]);
 
+  useEffect(() => {
+    if (advertisements.length > 0 && !promoSequenceShownRef.current) {
+      promoSequenceShownRef.current = true;
+      setPromoSequenceIndex(0);
+      setPromoSequenceVisible(true);
+    }
+  }, [advertisements]);
+
   // ============================================================
   // LOCALIZED NUMBER FORMATTING
   // ============================================================
@@ -795,12 +806,17 @@ const renderAdvertisements = useCallback(() => {
           <TouchableOpacity
             activeOpacity={0.95}
             style={styles.adBanner}
-            onPress={() =>
-              router.push(`/product/${item.productId}`)
-            }
+            disabled={!item.destinationUrl && !item.productId}
+            onPress={() => {
+              const destination = typeof item.destinationUrl === 'string' ? item.destinationUrl.trim() : '';
+              if (destination) {
+                if (/^https:\/\//i.test(destination)) void Linking.openURL(destination);
+                else router.push(destination as any);
+              } else if (item.productId) router.push(`/product/${item.productId}`);
+            }}
           >
             <CachedImage
-              remoteUrl={item.imageUrl}
+              remoteUrl={item.imageUrl || item.productImageUrl}
               style={styles.adImage}
             />
 
@@ -939,6 +955,12 @@ const renderHomeHeaderAndCategories = useCallback(() => {
     />
   </TouchableOpacity> 
 </View>
+  <TouchableOpacity
+    onPress={() => router.push('/flash-sales' as any)}
+    style={{ marginHorizontal: 16, marginBottom: 10, backgroundColor: '#111', borderRadius: 10, paddingVertical: 12, alignItems: 'center' }}
+  >
+    <Text style={{ color: '#fff', fontWeight: '900', letterSpacing: 1 }}>FLASH SALE</Text>
+  </TouchableOpacity>
 {renderAdvertisements()}
       {/* CATEGORIES (UNCHANGED STABLE BLOCK) */}
       {categories.length > 0 && (
@@ -1392,12 +1414,97 @@ const renderHomeHeaderAndCategories = useCallback(() => {
   </View>
 </Modal>
 
+<Modal
+  visible={promoSequenceVisible && advertisements.length > 0}
+  animationType="fade"
+  presentationStyle="fullScreen"
+  onRequestClose={() => setPromoSequenceVisible(false)}
+>
+  {(() => {
+    const promo = advertisements[promoSequenceIndex];
+    if (!promo) return <View style={styles.promoFullScreen} />;
+    const promoTitle = locale === 'ps' ? promo.titlePs || promo.title : locale === 'fa' ? promo.titleFa || promo.title : promo.title;
+    const promoSubtitle = locale === 'ps' ? promo.subtitlePs || promo.subtitle : locale === 'fa' ? promo.subtitleFa || promo.subtitle : promo.subtitle;
+    return (
+      <View style={styles.promoFullScreen}>
+        <CachedImage remoteUrl={promo.imageUrl || promo.productImageUrl} style={styles.promoFullImage} />
+        <View style={styles.promoFullShade} />
+        <View style={[styles.promoFullTop, isRTL && { flexDirection: 'row-reverse' }]}>
+          <Text style={styles.promoSequenceCount}>{promoSequenceIndex + 1} / {advertisements.length}</Text>
+          <TouchableOpacity
+            style={styles.promoDismissButton}
+            onPress={() => setPromoSequenceVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t('skipPromotions') || 'Skip promotions'}
+          >
+            <Text style={styles.promoDismissText}>{t('skip') || 'Skip'}</Text>
+            <Ionicons name="close" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
+        <View style={[styles.promoFullContent, isRTL && { alignItems: 'flex-end' }]}>
+          <Text style={[styles.promoFullEyebrow, isRTL && { textAlign: 'right' }]}>{t('featured') || 'FEATURED FOR YOU'}</Text>
+          <Text style={[styles.promoFullTitle, isRTL && { textAlign: 'right' }]}>{promoTitle || promo.name || ''}</Text>
+          {promoSubtitle ? <Text style={[styles.promoFullSubtitle, isRTL && { textAlign: 'right' }]}>{promoSubtitle}</Text> : null}
+          {promo.destinationUrl || promo.productId ? (
+            <TouchableOpacity
+              style={[styles.promoFullCta, isRTL && { flexDirection: 'row-reverse' }]}
+              onPress={() => {
+                setPromoSequenceVisible(false);
+                const destination = typeof promo.destinationUrl === 'string' ? promo.destinationUrl.trim() : '';
+                if (destination) {
+                  if (/^https:\/\//i.test(destination)) void Linking.openURL(destination);
+                  else router.push(destination as any);
+                } else if (promo.productId) {
+                  router.push(`/product/${promo.productId}`);
+                }
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.promoFullCtaText}>{t('shopNow') || 'View promotion'}</Text>
+              <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={18} color="#10201D" />
+            </TouchableOpacity>
+          ) : null}
+          {advertisements.length > 1 ? (
+            <TouchableOpacity
+              style={styles.promoNextButton}
+              onPress={() => {
+                if (promoSequenceIndex + 1 >= advertisements.length) setPromoSequenceVisible(false);
+                else setPromoSequenceIndex((index) => index + 1);
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.promoNextText}>{promoSequenceIndex + 1 >= advertisements.length ? (t('done') || 'Done') : (t('next') || 'Next promotion')}</Text>
+              {promoSequenceIndex + 1 < advertisements.length ? <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={17} color="#FFFFFF" /> : null}
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+    );
+  })()}
+</Modal>
+
 
   </View>
 );
 }
 
 const styles = StyleSheet.create({
+  promoFullScreen: { flex: 1, backgroundColor: '#101A18', justifyContent: 'flex-end' },
+  promoFullImage: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  promoFullShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(9, 22, 19, 0.42)' },
+  promoFullTop: { position: 'absolute', top: 58, left: 22, right: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  promoSequenceCount: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  promoDismissButton: { minHeight: 42, paddingHorizontal: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(10, 21, 19, 0.58)' },
+  promoDismissText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  promoFullContent: { paddingHorizontal: 26, paddingBottom: 42, alignItems: 'flex-start' },
+  promoFullEyebrow: { color: '#B9E4DC', fontSize: 11, fontWeight: '800', letterSpacing: 2, marginBottom: 10 },
+  promoFullTitle: { maxWidth: 520, color: '#FFFFFF', fontSize: 36, lineHeight: 42, fontWeight: '900', marginBottom: 9 },
+  promoFullSubtitle: { maxWidth: 460, color: '#F2F5F4', fontSize: 16, lineHeight: 24, marginBottom: 22 },
+  promoFullCta: { minHeight: 54, paddingHorizontal: 19, borderRadius: 10, backgroundColor: '#D8F1E9', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  promoFullCtaText: { color: '#10201D', fontSize: 14, fontWeight: '900' },
+  promoNextButton: { minHeight: 46, marginTop: 14, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  promoNextText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+
   productLoadingFooter: {
     minHeight: 260,
   },

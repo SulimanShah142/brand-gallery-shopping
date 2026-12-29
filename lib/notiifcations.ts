@@ -76,8 +76,9 @@ async function initializeOneSignal() {
     foregroundListenerAttached = true;
   }
 
-  const subId = await waitForSubscriptionId();
-  console.log("🔑 Active Linked Hardware ID:", subId);
+  void waitForSubscriptionId().then((subId) => {
+    console.log("🔑 Active Linked Hardware ID:", subId);
+  });
 }
 
 async function linkOneSignalUser(authenticatedUserId: string) {

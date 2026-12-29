@@ -10,6 +10,9 @@ import { authClient } from '@/lib/auth-client';
 import * as SecureStore from 'expo-secure-store';
 import { getOrCreateConversation } from '@/lib/offline';
 import ProductImageViewer from '@/components/ProductImageViewer';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import { uploadImage } from '@/lib/uploadthing';
 
 
 export const STATUS_CANONICAL_MAP: Record<string, string> = {
@@ -216,6 +219,10 @@ const [Orders, setOrders] = useState(null);
 const [storedToken, setStoredToken] = useState<string | null>(null);
 const [openingChat, setOpeningChat] = useState(false);
 const [imageViewerUri, setImageViewerUri] = useState<string | null>(null);
+const [reviewedProducts, setReviewedProducts] = useState<Record<string, any>>({});
+const [reviewsLoading, setReviewsLoading] = useState(false);
+const [reviewingItemId, setReviewingItemId] = useState<string | null>(null);
+const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
 const { data: session } = authClient.useSession();
 
 const safeOrderId = Array.isArray(id) ? id[0] : String(id || '');
@@ -233,6 +240,30 @@ const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => 
   const token = await getStoredToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }, [getStoredToken]);
+
+useEffect(() => {
+  if (!order?.id || normalizeStatus(order.status) !== 'delivered') return;
+  let active = true;
+  setReviewsLoading(true);
+  void (async () => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) return;
+      const response = await fetch(`${API_URL}/api/reviews/my-reviews`, { headers });
+      if (!response.ok) throw new Error(`Reviews request failed: ${response.status}`);
+      const payload = await response.json();
+      const list = Array.isArray(payload) ? payload : payload?.data || [];
+      const byProduct: Record<string, any> = {};
+      list.forEach((review: any) => { if (review.productId) byProduct[String(review.productId)] = review; });
+      if (active) setReviewedProducts(byProduct);
+    } catch {
+      if (active) setReviewedProducts({});
+    } finally {
+      if (active) setReviewsLoading(false);
+    }
+  })();
+  return () => { active = false; };
+}, [order?.id, order?.status, getAuthHeaders, reviewRefreshKey]);
 
 const getUserId = useCallback(async () => {
   if (session?.user?.id) return session.user.id;
@@ -1268,9 +1299,11 @@ const visibleItems = itemsExpanded
                 const itemPrice = Number(item.price || item.unitPrice || 0);
                 const itemQuantity = getEditedQuantity(item);
                 const imageUrl = item.product?.imageUrl || item.imageUrl || item.productImage || item.product?.image;
+                const itemReview = reviewedProducts[String(item.productId || '')];
 
                 return (
-                  <View key={item.id || `${item.productId || index}`} style={[styles.orderItemRow, isRTL && { flexDirection: 'row-reverse' }]}>
+                  <View key={item.id || `${item.productId || index}`} style={styles.orderItemReviewWrap}>
+                  <View style={[styles.orderItemRow, isRTL && { flexDirection: 'row-reverse' }]}>
                     {imageUrl ? (
                       <TouchableOpacity
                         onPress={() => setImageViewerUri(imageUrl)}
@@ -1292,6 +1325,36 @@ const visibleItems = itemsExpanded
                       </Text>
                       <Text style={styles.priceText}>{isRTL ? `${toLocalNumbers(itemPrice * itemQuantity)} افغانۍ` : `AFN ${toLocalNumbers((itemPrice * itemQuantity).toLocaleString('en-US'))}`}</Text>
                     </View>
+                  </View>
+                  {isDelivered && item.productId ? (
+                    itemReview ? (
+                      <View style={[styles.orderReviewStatus, isRTL && { flexDirection: 'row-reverse' }]}>
+                        <Ionicons name="checkmark-circle" size={16} color="#087E72" />
+                        <Text style={styles.orderReviewStatusText}>{t('alreadyReviewed') || 'Review submitted'} · {itemReview.rating}/5</Text>
+                      </View>
+                    ) : reviewingItemId === String(item.id) ? (
+                      <OrderItemReviewForm
+                        orderId={String(order.id)}
+                        orderItemId={String(item.id)}
+                        getAuthHeaders={getAuthHeaders}
+                        onCancel={() => setReviewingItemId(null)}
+                        onSubmitted={() => {
+                          setReviewingItemId(null);
+                          setReviewRefreshKey((key) => key + 1);
+                        }}
+                      />
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.orderReviewAction, isRTL && { flexDirection: 'row-reverse' }]}
+                        onPress={() => setReviewingItemId(String(item.id))}
+                        disabled={reviewsLoading}
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="star-outline" size={16} color="#087E72" />
+                        <Text style={styles.orderReviewActionText}>{reviewsLoading ? (t('loading') || 'Loading…') : (t('writeReview') || 'Review this item')}</Text>
+                      </TouchableOpacity>
+                    )
+                  ) : null}
                   </View>
                 );
               })}
@@ -1442,10 +1505,105 @@ const visibleItems = itemsExpanded
   
 
 
+function OrderItemReviewForm({ orderId, orderItemId, getAuthHeaders, onCancel, onSubmitted }: any) {
+  const { t, isRTL } = useLanguage();
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const addPhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(t('permissionBlocked') || 'Permission needed', t('galleryRequired') || 'Allow photo library access to attach a review photo.');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.65 });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    setUploading(true);
+    try {
+      const optimized = await ImageManipulator.manipulateAsync(picked.assets[0].uri, [{ resize: { width: 900 } }], { compress: 0.55, format: ImageManipulator.SaveFormat.JPEG });
+      const url = await uploadImage(optimized.uri);
+      if (!url) throw new Error('Photo upload did not return a URL.');
+      setImages((current) => [...current, url].slice(0, 4));
+    } catch (error) {
+      Alert.alert(t('uploadStalled') || 'Upload failed', error instanceof Error ? error.message : 'Could not attach this photo.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const submit = async () => {
+    if (!comment.trim()) {
+      Alert.alert(t('error') || 'Review needed', t('writeReview') || 'Write a short review before submitting.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const headers = await getAuthHeaders();
+      const response = await fetch(`${API_URL}/api/reviews/from-order-item`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, orderItemId, rating, comment: comment.trim(), images }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload?.error || 'Could not submit this review.');
+      }
+      onSubmitted?.();
+    } catch (error) {
+      Alert.alert(t('error') || 'Error', error instanceof Error ? error.message : 'Could not submit this review.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.orderReviewForm}>
+      <Text style={[styles.orderReviewTitle, isRTL && { textAlign: 'right' }]}>{t('shareExperience') || 'Share your experience'}</Text>
+      <View style={[styles.orderReviewStars, isRTL && { flexDirection: 'row-reverse' }]}>
+        {[1, 2, 3, 4, 5].map((value) => (
+          <TouchableOpacity key={value} onPress={() => setRating(value)} accessibilityRole="button" accessibilityLabel={`${value} stars`}>
+            <Ionicons name={value <= rating ? 'star' : 'star-outline'} size={25} color="#D18A24" />
+          </TouchableOpacity>
+        ))}
+      </View>
+      <TextInput
+        value={comment}
+        onChangeText={setComment}
+        placeholder={t('writeOpinionPlaceholder') || 'What did you think of this item?'}
+        multiline
+        maxLength={1200}
+        textAlignVertical="top"
+        style={[styles.orderReviewInput, isRTL && { textAlign: 'right' }]}
+      />
+      <View style={[styles.orderReviewActions, isRTL && { flexDirection: 'row-reverse' }]}>
+        <TouchableOpacity onPress={addPhoto} disabled={uploading || images.length >= 4} style={styles.orderReviewPhotoButton}>
+          {uploading ? <ActivityIndicator size="small" color="#087E72" /> : <Ionicons name="camera-outline" size={17} color="#087E72" />}
+          <Text style={styles.orderReviewPhotoText}>{images.length ? `${images.length}/4` : (t('addPhotos') || 'Add photo')}</Text>
+        </TouchableOpacity>
+        <View style={{ flex: 1 }} />
+        <TouchableOpacity onPress={onCancel} disabled={saving} style={styles.orderReviewCancelButton}>
+          <Text style={styles.orderReviewCancelText}>{t('cancel') || 'Cancel'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={submit} disabled={saving || uploading || !comment.trim()} style={[styles.orderReviewSubmitButton, (saving || uploading || !comment.trim()) && styles.orderReviewSubmitDisabled]}>
+          {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.orderReviewSubmitText}>{t('postReview') || 'Submit'}</Text>}
+        </TouchableOpacity>
+      </View>
+      {images.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.orderReviewImageStrip}>
+          {images.map((uri, index) => <Image key={`${uri}-${index}`} source={{ uri }} style={styles.orderReviewImage} />)}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF', // High-end solid white runway contrast
+    backgroundColor: '#F7F7F8',
   },
 
   orderPageHeader: {
@@ -1456,7 +1614,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F1F1',
+    borderBottomColor: '#EAEAEA',
+    backgroundColor: '#F7F7F8',
   },
 
   orderBackButton: {
@@ -1511,9 +1670,10 @@ export const styles = StyleSheet.create({
   deliveryInfoCard: {
     margin: 16,
     padding: 16,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#F1F1F1',
+    borderColor: '#EAEAEA',
+    borderRadius: 17,
   },
 
   deliveryInfoText: {
@@ -1572,6 +1732,42 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F2F2F2',
   },
+
+  orderItemReviewWrap: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F2F2F2',
+    paddingBottom: 10,
+  },
+
+  orderReviewAction: {
+    minHeight: 42,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: '#F2F2F2',
+    marginTop: 8,
+  },
+
+  orderReviewActionText: { color: '#333333', fontSize: 11, fontWeight: '800' },
+  orderReviewStatus: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 5 },
+  orderReviewStatusText: { color: '#333333', fontSize: 11, fontWeight: '800' },
+  orderReviewForm: { marginTop: 8, padding: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EAEAEA', borderRadius: 17 },
+  orderReviewTitle: { color: '#111111', fontSize: 13, fontWeight: '900', marginBottom: 9 },
+  orderReviewStars: { flexDirection: 'row', gap: 7, marginBottom: 10 },
+  orderReviewInput: { minHeight: 100, padding: 13, borderWidth: 1, borderColor: '#EAEAEA', borderRadius: 12, backgroundColor: '#FAFAFA', color: '#111111', fontSize: 13 },
+  orderReviewActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  orderReviewPhotoButton: { minHeight: 42, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, backgroundColor: '#F2F2F2' },
+  orderReviewPhotoText: { color: '#333333', fontSize: 10, fontWeight: '900' },
+  orderReviewCancelButton: { minHeight: 38, paddingHorizontal: 10, justifyContent: 'center' },
+  orderReviewCancelText: { color: '#5F6B68', fontSize: 12, fontWeight: '700' },
+  orderReviewSubmitButton: { minHeight: 48, minWidth: 92, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#111111' },
+  orderReviewSubmitDisabled: { opacity: 0.45 },
+  orderReviewSubmitText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  orderReviewImageStrip: { marginTop: 10 },
+  orderReviewImage: { width: 52, height: 52, borderRadius: 8, marginRight: 8, backgroundColor: '#E7ECEB' },
 
   orderItemImage: {
     width: 64,

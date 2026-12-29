@@ -1011,7 +1011,10 @@ const renderCartItem = ({
               removeFromCart(
                 item.id,
                 item.selectedSize,
-                item.selectedColor
+                item.selectedColor,
+                item.flashSaleItemId,
+                item.flashSaleCampaignId,
+                item.variantKey
               )
             }
           >
@@ -1593,19 +1596,20 @@ const styles = StyleSheet.create({
 
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF'
+    backgroundColor: '#F7F7F8'
   },
 
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF'
+    backgroundColor: '#F7F7F8'
   },
 
   header: {
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F3F3',
+    borderBottomColor: '#EAEAEA',
+    backgroundColor: '#F7F7F8',
   },
 
   title: {
@@ -1882,7 +1886,7 @@ cartProgressHint: {
 
     borderWidth: 1,
     borderColor: '#EDEDED',
-    borderRadius: 20,
+    borderRadius: 12,
 
     overflow: 'hidden',
     backgroundColor: '#FAFAFA'
@@ -1927,7 +1931,9 @@ cartProgressHint: {
     padding: 14,
 
     backgroundColor: '#FAFAFA',
-    borderRadius: 6
+    borderWidth: 1,
+    borderColor: '#EAEAEA',
+    borderRadius: 12
   },
 
   totalLabel: {
@@ -1982,14 +1988,14 @@ savedText: {
 },
 
   checkoutButton: {
-    backgroundColor: '#000',
+    backgroundColor: '#111111',
     marginHorizontal: 20,
     marginTop: 10,
 
-    paddingVertical: 16,
+    minHeight: 52,
     alignItems: 'center',
 
-    borderRadius: 6
+    borderRadius: 12
   },
 
   checkoutButtonText: {
@@ -2017,11 +2023,11 @@ savedText: {
   },
 
   browseButton: {
-    backgroundColor: '#000',
+    backgroundColor: '#111111',
     paddingHorizontal: 22,
     paddingVertical: 13,
     marginTop: 18,
-    borderRadius: 6
+    borderRadius: 12
   },
 
   browseButtonText: {

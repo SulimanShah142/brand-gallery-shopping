@@ -16,6 +16,7 @@ export default function Boot() {
   const router = useRouter();
   const segments = useSegments();
   const initialRouteSegment = segments[0];
+  const isRootEntry = initialRouteSegment == null;
   const navigationState = useRootNavigationState();
 
   const [booting, setBooting] = useState(true);
@@ -119,7 +120,7 @@ export default function Boot() {
             console.log("👤 Launching in Guest Mode");
           }
 
-          if (initialRouteSegment == null && !hasProductDeepLink) {
+          if (isRootEntry && !hasProductDeepLink) {
             safeReplace("/(shop)", runId);
           }
 
@@ -165,7 +166,7 @@ export default function Boot() {
         // overriding the initial deep link handling.
         // ================================================
 
-        if (initialRouteSegment == null && !hasProductDeepLink) {
+        if (isRootEntry && !hasProductDeepLink) {
           safeReplace("/(shop)", runId);
         }
 
@@ -249,20 +250,24 @@ export default function Boot() {
               user: JSON.parse(cachedUser),
             });
 
-              if (initialRouteSegment == null && !hasProductDeepLink) {
+              if (isRootEntry && !hasProductDeepLink) {
                 safeReplace("/(shop)", runId);
               }
             return;
           }
 
-          if (guestMode === "true") {
+          if (guestMode === "true" && isRootEntry && !hasProductDeepLink) {
             safeReplace("/(shop)", runId);
             return;
           }
 
-          safeReplace("/(auth)/sign-in", runId);
+          if (isRootEntry && !hasProductDeepLink) {
+            safeReplace("/(auth)/sign-in", runId);
+          }
         } catch {
-          safeReplace("/(auth)/sign-in", runId);
+          if (isRootEntry && !hasProductDeepLink) {
+            safeReplace("/(auth)/sign-in", runId);
+          }
         }
       } finally {
         if (isCurrentRun()) {
@@ -277,7 +282,7 @@ export default function Boot() {
       active = false;
       mountedRef.current = false;
     };
-  }, [initialRouteSegment, navigationState?.key, safeReplace]);
+  }, [initialRouteSegment, isRootEntry, navigationState?.key, safeReplace]);
 
   // ====================================================
   // SESSION / GUEST WATCHER

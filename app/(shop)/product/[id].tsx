@@ -40,9 +40,12 @@ const HERO_IMAGE_HEIGHT = width;
 
 
 export default function UserProductDetails() {
-const { id, returnCategoryId } = useLocalSearchParams<{
+const { id, returnCategoryId, flashSaleItemId, flashSaleCampaignId, flashSalePrice } = useLocalSearchParams<{
   id: string;
   returnCategoryId?: string;
+  flashSaleItemId?: string;
+  flashSaleCampaignId?: string;
+  flashSalePrice?: string;
   }>();
   const router = useRouter();
   useFocusEffect(
@@ -1385,7 +1388,13 @@ const getLocalizedColorName = (
 
     const optimizedProductPayload = {
       ...product,
-      price: finalDisplayPrice,
+      price: flashSalePrice ? Number(flashSalePrice) : finalDisplayPrice,
+      originalPrice: flashSalePrice ? product.originalPrice || product.usdPrice : product.originalPrice,
+      flashSaleItemId: flashSaleItemId || undefined,
+      flashSaleCampaignId: flashSaleCampaignId || undefined,
+      variantKey: [selectedSize, selectedColor].filter((value) =>
+        value && value !== 'Standard'
+      ).join(' / ') || undefined,
       cartImageUrl: productImages[0] || product.imageUrl,
     };
 
@@ -1787,6 +1796,54 @@ useEffect(() => {
     );
   }
 
+  const localizedProductText = (
+    english: string | null | undefined,
+    pashto: string | null | undefined,
+    dari: string | null | undefined,
+  ) => {
+    const text = locale === "ps"
+      ? pashto
+      : locale === "fa"
+        ? dari
+        : english;
+
+    return typeof text === "string" ? text.trim() : "";
+  };
+  const returnTitle =
+    localizedProductText(
+      product.returnPolicyTitle,
+      product.returnPolicyTitlePs,
+      product.returnPolicyTitleFa,
+    ) || t("easyReturnsTitle") || "EASY RETURNS";
+  const returnText =
+    localizedProductText(
+      product.returnPolicyText,
+      product.returnPolicyTextPs,
+      product.returnPolicyTextFa,
+    ) || (locale === "en"
+      ? "Return eligible products within 7 days"
+      : `محصولات واجد شرایط را ظرف ${toLocalNumbers(7)} روز برگردانید`);
+  const shippingTitle =
+    localizedProductText(
+      product.shippingTimeTitle,
+      product.shippingTimeTitlePs,
+      product.shippingTimeTitleFa,
+    ) || t("deliveryEstimate") || "DELIVERY: 2-3 WEEKS";
+  const shippingText =
+    localizedProductText(
+      product.shippingTimeText,
+      product.shippingTimeTextPs,
+      product.shippingTimeTextFa,
+    ) || t("deliveryEstimate") || "DELIVERY: 2-3 WEEKS";
+  const benefitItems = localizedProductText(
+    product.benefits,
+    product.benefitsPs,
+    product.benefitsFa,
+  )
+    .split(/\r?\n/)
+    .map((benefit) => benefit.trim())
+    .filter(Boolean);
+
   return (
     <View style={styles.container}>
       <KeyboardAvoidingView
@@ -2003,7 +2060,16 @@ useEffect(() => {
                 : `AFN ${toLocalNumbers(finalDisplayPrice.toLocaleString("en-US"))}`}
             </Text>
 
-            {/* benefits removed per design request */}
+            {benefitItems.length > 0 && (
+              <View style={styles.benefitsRow}>
+                {benefitItems.map((benefit, index) => (
+                  <View key={`benefit-${index}`} style={styles.benefitPill}>
+                    <Ionicons name="checkmark-circle-outline" size={16} color="#111" />
+                    <Text style={styles.benefitText}>{benefit}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {(Array.isArray(product?.availableSizes) && product.availableSizes.length > 0) ? (
               <>
@@ -2217,7 +2283,7 @@ useEffect(() => {
                       isRTL && { textAlign: "right" },
                     ]}
                   >
-                    {(t("easyReturnsTitle") || "EASY RETURNS").toUpperCase()}
+                    {returnTitle.toUpperCase()}
                   </Text>
                   <Text
                     style={[
@@ -2225,10 +2291,7 @@ useEffect(() => {
                       isRTL && { textAlign: "right" },
                     ]}
                   >
-                    {/* 🎯 UNIVERSAL NUMERAL TRANSLATION INJECTED */}
-                    {locale === "en"
-                      ? "Return eligible products within 7 days"
-                      : `محصولات واجد شرایط را ظرف ${toLocalNumbers(7)} روز برگردانید`}
+                    {returnText}
                   </Text>
                 </View>
               </View>
@@ -2253,7 +2316,7 @@ useEffect(() => {
                       isRTL && { textAlign: "right" },
                     ]}
                   >
-                    {(t("deliveryEstimate") || "DELIVERY: 2-3 WEEKS").toUpperCase()}
+                    {shippingTitle.toUpperCase()}
                   </Text>
                   <Text
                     style={[
@@ -2261,7 +2324,7 @@ useEffect(() => {
                       isRTL && { textAlign: "right" },
                     ]}
                   >
-                    {t("deliveryEstimate")}
+                    {shippingText}
                   </Text>
                 </View>
               </View>
@@ -4710,6 +4773,7 @@ standardColorFallbackText: {
   reviewSectionContainer: {
     marginTop: 10,
     marginBottom: 18,
+    paddingHorizontal: 18,
   },
 
   reviewHeroRow: {
@@ -4731,10 +4795,11 @@ standardColorFallbackText: {
   },
 
   writeReviewBtn: {
-    backgroundColor: "#111",
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 30,
+    backgroundColor: "#111111",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
 
   writeReviewBtnText: {
@@ -4743,12 +4808,12 @@ standardColorFallbackText: {
     fontSize: 13,
   },
   reviewFormLuxuryCard: {
-    backgroundColor: "#FFF",
-    borderRadius: 20,
-    padding: 18,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 17,
+    padding: 17,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: "#F2F2F2",
+    borderColor: "#EAEAEA",
   },
 
   reviewFormTitle: {
@@ -4759,20 +4824,22 @@ standardColorFallbackText: {
   },
 
   reviewLuxuryInput: {
-    minHeight: 120,
-    backgroundColor: "#F8F8F8",
-    borderRadius: 16,
-    padding: 16,
+    minHeight: 112,
+    backgroundColor: "#FAFAFA",
+    borderWidth: 1,
+    borderColor: "#EAEAEA",
+    borderRadius: 12,
+    padding: 13,
     marginVertical: 14,
     textAlignVertical: "top",
   },
   modernReviewCard: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 12, // was 14
-    padding: 12, // was 14
+    borderRadius: 15,
+    padding: 15,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "#F2F2F2",
+    borderColor: "#EAEAEA",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.03,
@@ -4848,9 +4915,9 @@ standardColorFallbackText: {
     color: "#111",
   },
   photoLuxuryBtn: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: "#F5F5F5",
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: "#F2F2F2",
     justifyContent: "center",
     alignItems: "center",
     flexDirection: "row",
@@ -4870,9 +4937,9 @@ standardColorFallbackText: {
   },
 
   submitLuxuryReviewBtn: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: "#111",
+    minHeight: 52,
+    borderRadius: 12,
+    backgroundColor: "#111111",
     justifyContent: "center",
     alignItems: "center",
     marginTop: 16,

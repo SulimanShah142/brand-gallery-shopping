@@ -700,10 +700,11 @@ export async function loadProductLocal(id: string) {
 
 export async function getOrCreateConversation(userId: string) {
   const database = await getDatabase();
+  type OfflineConversation = { id: string; userId: string; status: string; createdAt: string };
   const safeUserId = userId || 'offline-user';
   
   // 1. Check local SQLite first
-  const existing = await database.getAllAsync(
+  const existing = await database.getAllAsync<OfflineConversation>(
     'SELECT * FROM conversations WHERE userId = ? LIMIT 1', 
     [safeUserId]
   );
@@ -745,8 +746,11 @@ export async function getOrCreateConversation(userId: string) {
       });
       
       if (response.ok) {
-        const remoteConversation = await response.json().catch(() => null);
-        const remoteId = remoteConversation?.id;
+        const responseBody: unknown = await response.json().catch(() => null);
+        const remoteConversation = responseBody && typeof responseBody === 'object' && !Array.isArray(responseBody)
+          ? responseBody as Record<string, unknown>
+          : null;
+        const remoteId = typeof remoteConversation?.id === 'string' ? remoteConversation.id : null;
 
         if (remoteId && remoteId !== conversation.id) {
           await database.runAsync(
@@ -760,7 +764,7 @@ export async function getOrCreateConversation(userId: string) {
         }
 
         if (remoteConversation) {
-          conversation = { ...conversation, ...remoteConversation };
+          conversation = { ...conversation, ...remoteConversation } as OfflineConversation;
         }
 
         console.log("✅ Conversation synced to server with UUID:", conversation.id);
@@ -793,25 +797,20 @@ export async function markMessageSynced(messageId: string) {
 }
 
 
-export async function saveRemoteMessages(messages: any[]) {
+export async function saveRemoteMessages(messages: unknown[]) {
   if (!messages?.length) return;
-  const database = getDatabase();
-  if (!database) return;
-
-  return new Promise((resolve, reject) => {
-    database.transaction(
-      (tx: any) => {
-        for (const message of messages) {
-          tx.executeSql(
-            `INSERT OR REPLACE INTO messages (id, conversationId, content, isSyncedToServer)
-             VALUES (?, ?, ?, ?);`,
-            [message.id, message.conversationId, message.content, 1]
-          );
-        }
-      },
-      (err: any) => reject(err),
-      () => resolve(true)
-    );
+  const database = await getDatabase();
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    for (const message of messages) {
+      if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
+      const record = message as Record<string, unknown>;
+      if (typeof record.id !== 'string' || typeof record.conversationId !== 'string' || typeof record.content !== 'string') continue;
+      await transaction.runAsync(
+        `INSERT OR REPLACE INTO messages (id, conversationId, content, isSyncedToServer)
+         VALUES (?, ?, ?, ?);`,
+        [record.id, record.conversationId, record.content, 1]
+      );
+    }
   });
 }
 

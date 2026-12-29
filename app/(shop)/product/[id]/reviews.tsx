@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, FlatList, Image, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Dimensions, Platform } from 'react-native';
+import { View, Text, FlatList, Image, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Dimensions, Platform, Modal, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,15 +7,54 @@ import { useLanguage } from '@/Contexts/LanguageContext';
 
 const { width } = Dimensions.get('window');
 import { API_URL } from '@/lib/config';
+import { authClient } from '@/lib/auth-client';
+import * as SecureStore from 'expo-secure-store';
 
 export default function SpecializedProductReviewsPage() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, isRTL, locale } = useLanguage(); 
+  const { data: session } = authClient.useSession();
 
   const [reviews, setReviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reportReviewId, setReportReviewId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportedReviewIds, setReportedReviewIds] = useState<Record<string, boolean>>({});
+
+  const submitReviewReport = async () => {
+    if (reportReason.trim().length < 8) {
+      Alert.alert(t('error') || 'Add a reason', 'Please explain the concern in at least 8 characters.');
+      return;
+    }
+    if (!reportReviewId) return;
+    setReportSubmitting(true);
+    try {
+      const storedToken = await SecureStore.getItemAsync('custom_user_session_token').catch(() => null);
+      const token = session?.session?.token || storedToken;
+      if (!token) {
+        Alert.alert(t('signInRequired') || 'Sign in required', 'Sign in to report a review.');
+        return;
+      }
+      const response = await fetch(`${API_URL}/api/reviews/${encodeURIComponent(reportReviewId)}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${String(token).trim()}` },
+        body: JSON.stringify({ reason: reportReason.trim() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || `Report could not be submitted (${response.status}).`);
+      setReportedReviewIds((current) => ({ ...current, [reportReviewId]: true }));
+      setReportReviewId(null);
+      setReportReason('');
+      Alert.alert(t('success') || 'Report sent', 'Thank you. The store team will review this report.');
+    } catch (error) {
+      Alert.alert(t('error') || 'Could not report review', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -58,7 +97,7 @@ export default function SpecializedProductReviewsPage() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="small" color="#000000" />
+        <ActivityIndicator size="small" color="#111111" />
         <Text style={styles.loadingText}>
           {(t('loadingReviews') || 'LOADING AUTHENTIC REVIEWS...').toUpperCase()}
         </Text>
@@ -179,6 +218,21 @@ export default function SpecializedProductReviewsPage() {
               <Text style={[styles.timestampLabel, isRTL ? { textAlign: 'left' } : { textAlign: 'right' }]}>
                 {getLocalizedDateStr(item.createdAt)}
               </Text>
+              <TouchableOpacity
+                style={[styles.reportReviewButton, isRTL && { flexDirection: 'row-reverse', alignSelf: 'flex-start' }]}
+                disabled={Boolean(reportedReviewIds[String(item.id)])}
+                onPress={() => {
+                  setReportReviewId(String(item.id));
+                  setReportReason('');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={reportedReviewIds[String(item.id)] ? 'Review reported' : 'Report this review'}
+              >
+                <Ionicons name={reportedReviewIds[String(item.id)] ? 'checkmark-circle-outline' : 'flag-outline'} size={15} color={reportedReviewIds[String(item.id)] ? '#555555' : '#777777'} />
+                <Text style={[styles.reportReviewText, reportedReviewIds[String(item.id)] && styles.reportReviewSentText]}>
+                  {reportedReviewIds[String(item.id)] ? (t('reportSubmitted') || 'Report sent') : (t('reportReview') || 'Report review')}
+                </Text>
+              </TouchableOpacity>
             </View>
           );
         }}
@@ -191,6 +245,39 @@ export default function SpecializedProductReviewsPage() {
           </View>
         }
       />
+
+      <Modal visible={Boolean(reportReviewId)} transparent animationType="fade" onRequestClose={() => !reportSubmitting && setReportReviewId(null)}>
+        <View style={styles.reportModalBackdrop}>
+          <View style={styles.reportModalCard}>
+            <View style={[styles.reportModalHeader, isRTL && { flexDirection: 'row-reverse' }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.reportModalTitle, isRTL && { textAlign: 'right' }]}>{t('reportReview') || 'Report review'}</Text>
+                <Text style={[styles.reportModalHint, isRTL && { textAlign: 'right' }]}>{t('reportReviewReasonHint') || 'Tell us what seems wrong. Reports are reviewed by the store team.'}</Text>
+              </View>
+              <TouchableOpacity disabled={reportSubmitting} onPress={() => setReportReviewId(null)} style={styles.reportModalClose} accessibilityRole="button" accessibilityLabel={t('close') || 'Close'}>
+                <Ionicons name="close" size={20} color="#25302D" />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              value={reportReason}
+              onChangeText={setReportReason}
+              placeholder={t('reportReviewReasonPlaceholder') || 'Describe the issue (at least 8 characters)'}
+              maxLength={1000}
+              multiline
+              textAlignVertical="top"
+              style={[styles.reportReasonInput, isRTL && { textAlign: 'right' }]}
+            />
+            <View style={[styles.reportModalActions, isRTL && { flexDirection: 'row-reverse' }]}>
+              <TouchableOpacity onPress={() => setReportReviewId(null)} disabled={reportSubmitting} style={styles.reportCancelButton}>
+                <Text style={styles.reportCancelText}>{t('cancel') || 'Cancel'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={submitReviewReport} disabled={reportSubmitting || reportReason.trim().length < 8} style={[styles.reportSubmitButton, (reportSubmitting || reportReason.trim().length < 8) && styles.reportSubmitDisabled]}>
+                {reportSubmitting ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.reportSubmitText}>{t('submitReport') || 'Send report'}</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -199,15 +286,31 @@ export default function SpecializedProductReviewsPage() {
 // 🎨 UPGRADED STYLESHEET MATRIX FOR PREMIUM REVIEW DESIGN 
 // =========================================================================
 const styles = StyleSheet.create({
+  reportReviewButton: { minHeight: 34, alignSelf: 'flex-end', paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, backgroundColor: '#F3F5F4' },
+  reportReviewText: { color: '#666666', fontSize: 10, fontWeight: '800' },
+  reportReviewSentText: { color: '#333333' },
+  reportModalBackdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(15, 15, 15, 0.52)' },
+  reportModalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 18, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EAEAEA' },
+  reportModalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 14 },
+  reportModalTitle: { color: '#111111', fontSize: 17, fontWeight: '900' },
+  reportModalHint: { color: '#666666', fontSize: 12, lineHeight: 18, marginTop: 5 },
+  reportModalClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#F2F2F2' },
+  reportReasonInput: { minHeight: 112, padding: 13, borderWidth: 1, borderColor: '#EAEAEA', borderRadius: 12, color: '#111111', backgroundColor: '#FAFAFA', fontSize: 13 },
+  reportModalActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 14 },
+  reportCancelButton: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
+  reportCancelText: { color: '#56615D', fontSize: 13, fontWeight: '700' },
+  reportSubmitButton: { minHeight: 48, minWidth: 120, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#111111' },
+  reportSubmitDisabled: { opacity: 0.5 },
+  reportSubmitText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F7F8',
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F7F8',
     gap: 12,
   },
   loadingText: {

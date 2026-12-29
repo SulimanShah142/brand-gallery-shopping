@@ -400,7 +400,7 @@ export default function CategoriesPage() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFB',
+    backgroundColor: '#F7F7F8',
     flexDirection: 'row',
   },
 
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FAFAFB',
+    backgroundColor: '#F7F7F8',
   },
 
   // =========================
@@ -440,11 +440,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
 
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FAFAFA',
 
-    borderRadius: 10,
+    borderRadius: 12,
 
-    height: 38,
+    height: 48,
 
     paddingHorizontal: 10,
 
@@ -464,10 +464,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
 
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FAFAFA',
 
     paddingHorizontal: 12,
-    height: 38,
+    height: 42,
 
     borderRadius: 10,
 

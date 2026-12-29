@@ -14,6 +14,7 @@ interface LocationPermissionModalProps {
   loading?: boolean;
   title?: string;
   subtitle?: string;
+  description?: string;
   confirmText?: string;
   cancelText?: string;
   onAllow: () => void | Promise<void>;
