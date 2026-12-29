@@ -12,6 +12,7 @@ let db: SQLite.SQLiteDatabase | null = null;
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 let isInitialized = false;
 let initPromise: Promise<void> | null = null;
+const conversationRequests = new Map<string, Promise<any>>();
 
 /**
  * All writes go through one queue.
@@ -434,9 +435,9 @@ export async function saveCategories(categories: any[]): Promise<void> {
   const database = await ensureInit();
 
   await serializeWrite(async () => {
-    await database.withTransactionAsync(async () => {
+    await database.withExclusiveTransactionAsync(async (transaction) => {
       for (const category of validCategories) {
-        await database.runAsync(
+        await transaction.runAsync(
           `INSERT OR REPLACE INTO categories
            (id, name, namePs, nameFa, description, descriptionPs, descriptionFa,
             usageInstructions, usageInstructionsPs, usageInstructionsFa,
@@ -464,7 +465,7 @@ export async function saveCategories(categories: any[]): Promise<void> {
       // rows so categories deleted by an admin do not remain in the sidebar.
       const remoteIds = validCategories.map((category) => String(category.id));
       const placeholders = remoteIds.map(() => '?').join(', ');
-      await database.runAsync(
+      await transaction.runAsync(
         `DELETE FROM categories WHERE id NOT IN (${placeholders});`,
         remoteIds,
       );
@@ -632,8 +633,8 @@ export async function saveProducts(
   const database = await ensureInit();
 
   await serializeWrite(async () => {
-    await database.withTransactionAsync(async () => {
-      await writeProducts(database, validProducts);
+    await database.withExclusiveTransactionAsync(async (transaction) => {
+      await writeProducts(transaction, validProducts);
 
       if (pruneMissing) {
         const productIds = [
@@ -642,7 +643,7 @@ export async function saveProducts(
 
         const placeholders = productIds.map(() => '?').join(', ');
 
-        await database.runAsync(
+        await transaction.runAsync(
           `DELETE FROM products WHERE id NOT IN (${placeholders});`,
           productIds,
         );
@@ -1071,7 +1072,7 @@ export async function saveRemoteMessages(messages: any[]): Promise<void> {
   const database = await ensureInit();
 
   await serializeWrite(async () => {
-    await database.withTransactionAsync(async () => {
+    await database.withExclusiveTransactionAsync(async (transaction) => {
       for (const message of messages) {
         if (!message || typeof message !== 'object') {
           continue;
@@ -1084,7 +1085,7 @@ export async function saveRemoteMessages(messages: any[]): Promise<void> {
           continue;
         }
 
-        await database.runAsync(
+        await transaction.runAsync(
           `INSERT OR REPLACE INTO messages
            (id, conversationId, senderId, content, attachmentUrl,
             isRead, isSyncedToServer, createdAt)
@@ -1109,31 +1110,46 @@ export async function saveRemoteMessages(messages: any[]): Promise<void> {
 // CONVERSATIONS
 // -----------------------------------------------------------------------------
 
-export async function getOrCreateConversation(
-  userId: string,
-): Promise<any> {
-  const database = await ensureInit();
+export function getOrCreateConversation(userId: string): Promise<any> {
   const safeUserId = userId || 'offline-user';
+  const existingRequest = conversationRequests.get(safeUserId);
+  if (existingRequest) {
+    return existingRequest;
+  }
 
-  const existing = await database.getAllAsync(
-    'SELECT * FROM conversations WHERE userId = ? LIMIT 1;',
-    [safeUserId],
-  );
+  const request = createOrGetConversation(safeUserId).finally(() => {
+    if (conversationRequests.get(safeUserId) === request) {
+      conversationRequests.delete(safeUserId);
+    }
+  });
+  conversationRequests.set(safeUserId, request);
+  return request;
+}
 
+async function createOrGetConversation(safeUserId: string): Promise<any> {
+  const database = await ensureInit();
   let conversation: any;
 
-  if (existing.length > 0) {
-    conversation = existing[0];
-  } else {
-    conversation = {
-      id: createId(),
-      userId: safeUserId,
-      status: 'active',
-      createdAt: new Date().toISOString(),
-    };
+  await serializeWrite(async () => {
+    await database.withExclusiveTransactionAsync(async (transaction) => {
+      const existing = await transaction.getAllAsync(
+        'SELECT * FROM conversations WHERE userId = ? LIMIT 1;',
+        [safeUserId],
+      );
 
-    await serializeWrite(async () => {
-      await database.runAsync(
+      if (existing.length > 0) {
+        conversation = existing[0];
+        return;
+      }
+
+      conversation = {
+        id: createId(),
+        userId: safeUserId,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+      };
+
+      await transaction.runAsync(
         `INSERT INTO conversations (id, userId, status, createdAt)
          VALUES (?, ?, ?, ?);`,
         [
@@ -1144,7 +1160,7 @@ export async function getOrCreateConversation(
         ],
       );
     });
-  }
+  });
 
   if (!(await isOnline())) {
     return conversation;
@@ -1173,13 +1189,13 @@ export async function getOrCreateConversation(
       const previousId = conversation.id;
 
       await serializeWrite(async () => {
-        await database.withTransactionAsync(async () => {
-          await database.runAsync(
+        await database.withExclusiveTransactionAsync(async (transaction) => {
+          await transaction.runAsync(
             'UPDATE conversations SET id = ? WHERE id = ?;',
             [remoteId, previousId],
           );
 
-          await database.runAsync(
+          await transaction.runAsync(
             'UPDATE messages SET conversationId = ? WHERE conversationId = ?;',
             [remoteId, previousId],
           );
@@ -1318,7 +1334,7 @@ export async function saveMyOrders(ordersList: any[]): Promise<void> {
   const database = await ensureInit();
 
   await serializeWrite(async () => {
-    await database.withTransactionAsync(async () => {
+    await database.withExclusiveTransactionAsync(async (transaction) => {
       for (const order of ordersList) {
         if (
           !order?.id ||
@@ -1330,7 +1346,7 @@ export async function saveMyOrders(ordersList: any[]): Promise<void> {
           continue;
         }
 
-        await database.runAsync(
+        await transaction.runAsync(
           `INSERT OR REPLACE INTO orders
            (id, userId, customerName, totalAmount, status, createdAt)
            VALUES (?, ?, ?, ?, ?, ?);`,

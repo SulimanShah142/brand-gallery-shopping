@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { API_URL } from '@/lib/config';
+import { logoutOneSignalUser } from '@/lib/notiifcations';
 
 let cachedSession: any = null;
 let listeners: Array<(session: any) => void> = [];
@@ -105,10 +106,12 @@ if (!token || !userString) {
       await SecureStore.setItemAsync('guest_mode', 'true').catch(() => {});
       cachedSession = null;
       emitSession(null);
+      await logoutOneSignalUser();
       return null;
     } catch {
       cachedSession = null;
       emitSession(null);
+      await logoutOneSignalUser();
       return null;
     }
   },
@@ -251,6 +254,6 @@ emitSession(null);
     await SecureStore.deleteItemAsync('custom_user_session_token').catch(() => {});
     await SecureStore.deleteItemAsync('cached_user_profile').catch(() => {});
     emitSession(null);
-    try { const { OneSignal } = require('react-native-onesignal'); OneSignal.logout(); } catch {}
+    await logoutOneSignalUser();
   }
 };

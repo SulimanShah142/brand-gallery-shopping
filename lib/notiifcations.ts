@@ -6,10 +6,21 @@ const ONESIGNAL_APP_ID = "1e89f5fe-bc90-4462-b4ab-f03a3e561c8d";
 let oneSignalInitialized = false;
 let foregroundListenerAttached = false;
 let oneSignalInitPromise: Promise<void> | null = null;
-let permissionRequested = false;
+let permissionRequestPromise: Promise<boolean> | null = null;
+let oneSignalOperationQueue: Promise<void> = Promise.resolve();
+let linkedOneSignalUserId: string | null = null;
 const foregroundNotificationListeners = new Set<
   (event: NotificationWillDisplayEvent) => void
 >();
+
+function serializeOneSignalOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = oneSignalOperationQueue.then(operation);
+  oneSignalOperationQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
 
 const waitForSubscriptionId = async (attempts = 10): Promise<string | null> => {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -42,18 +53,24 @@ export const initOneSignal = async (
   }
   await oneSignalInitPromise;
 
-  if (requestPermission && !permissionRequested) {
-    permissionRequested = true;
-    try {
-      if (Platform.OS === 'android') {
-        console.log("🛰️ Triggering Native OneSignal Android Permission Prompt...");
-      }
-      const accepted = await OneSignal.Notifications.requestPermission(true);
-      console.log("🔔 OneSignal Permission State Checked:", accepted);
-    } catch (error) {
-      permissionRequested = false;
-      console.warn('OneSignal permission request failed:', error);
+  if (requestPermission) {
+    if (!permissionRequestPromise) {
+      permissionRequestPromise = serializeOneSignalOperation(async () => {
+        if (Platform.OS === 'android') {
+          console.log("🛰️ Triggering Native OneSignal Android Permission Prompt...");
+        }
+        return OneSignal.Notifications.requestPermission(true);
+      }).then((accepted) => {
+        console.log("🔔 OneSignal Permission State Checked:", accepted);
+        return accepted;
+      }).catch((error) => {
+        permissionRequestPromise = null;
+        console.warn('OneSignal permission request failed:', error);
+        return false;
+      });
     }
+
+    await permissionRequestPromise;
   }
 
   if (authenticatedUserId) {
@@ -82,18 +99,39 @@ async function initializeOneSignal() {
 }
 
 async function linkOneSignalUser(authenticatedUserId: string) {
-  try {
-    let finalOneSignalAliasKey = authenticatedUserId.trim();
-      
-      // Symmetrically map raw phone string indices matching your backend routing logic footprints
-      if (!finalOneSignalAliasKey.includes('@') && /^\d+$/.test(finalOneSignalAliasKey)) {
-        finalOneSignalAliasKey = `${finalOneSignalAliasKey}@phone.local`;
-      }
+  let finalOneSignalAliasKey = authenticatedUserId.trim();
 
-    console.log(`✅ [ONESIGNAL] Mapping user alias signature: ${finalOneSignalAliasKey}`);
-    await Promise.resolve(OneSignal.login(finalOneSignalAliasKey));
-    await Promise.resolve(OneSignal.User.addAlias('phone', finalOneSignalAliasKey));
-  } catch (error) {
-    console.error("❌ OneSignal user link failure:", error);
+  if (!finalOneSignalAliasKey) return;
+
+  if (!finalOneSignalAliasKey.includes('@') && /^\d+$/.test(finalOneSignalAliasKey)) {
+    finalOneSignalAliasKey = `${finalOneSignalAliasKey}@phone.local`;
   }
+
+  if (linkedOneSignalUserId === finalOneSignalAliasKey) return;
+
+  await serializeOneSignalOperation(async () => {
+    if (linkedOneSignalUserId === finalOneSignalAliasKey) return;
+
+    try {
+      console.log(`✅ [ONESIGNAL] Mapping user alias signature: ${finalOneSignalAliasKey}`);
+      await OneSignal.login(finalOneSignalAliasKey);
+      await OneSignal.User.addAlias('phone', finalOneSignalAliasKey);
+      linkedOneSignalUserId = finalOneSignalAliasKey;
+    } catch (error) {
+      console.error("❌ OneSignal user link failure:", error);
+    }
+  });
+}
+
+export async function logoutOneSignalUser(): Promise<void> {
+  if (!oneSignalInitialized) return;
+
+  await serializeOneSignalOperation(async () => {
+    try {
+      await OneSignal.logout();
+      linkedOneSignalUserId = null;
+    } catch (error) {
+      console.warn('OneSignal logout failed:', error);
+    }
+  });
 }
